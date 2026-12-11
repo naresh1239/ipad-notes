@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fbfaf6">
+  <title>SQL Delete Statement — iPad Notes</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Patrick+Hand&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #1e293b; background: #eef1f5; font-family: system-ui, sans-serif; }
+    .bar { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; border-bottom: 1px solid #e2e8f0; background: #ffffffed; }
+    .bar a, .bar button { color: #1d4ed8; font: 600 13px system-ui, sans-serif; }
+    .bar button { border: 0; background: transparent; cursor: pointer; }
+    .paper { width: min(790px, calc(100% - 24px)); min-height: 960px; margin: 26px auto; padding: 38px 55px 80px; border: 1px solid #e8e4da; border-radius: 14px; background-color: #fbfaf6; background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 39px, #ddd8cb 39px, #ddd8cb 40px); background-position: 0 25px; box-shadow: 0 12px 34px #0f172a1a; }
+    .writing { font-family: "Patrick Hand", "Caveat", cursive; font-size: 27px; line-height: 40px; letter-spacing: .015em; }
+    .note-block { min-height: 40px; color: #1e293b; }
+    .note-block[contenteditable="true"]:focus { outline: 2px dashed #2563eb66; outline-offset: 3px; border-radius: 5px; }
+    .indent { padding-left: 46px; }
+    .title-line { margin-bottom: 6px; color: #1d4ed8; text-align: center; font-family: Caveat, "Patrick Hand", cursive; font-size: 48px; font-weight: 700; }
+    .space-line { height: 42px; }
+    .highlight-yellow { padding: 1px 6px; border-radius: 5px; background: linear-gradient(100deg, #fef08a00, #fef08af0 5%, #fde047b8 50%, #fef08af0 95%, #fef08a00); }
+    @media (max-width: 600px) {
+      .paper { min-height: 820px; padding: 27px 22px 65px; }
+      .writing { font-size: 23px; }
+      .indent { padding-left: 22px; }
+    }
+    @media print {
+      body { background: #fbfaf6; }
+      .bar { display: none; }
+      .paper { width: 100%; min-height: 100vh; margin: 0; padding: 25px 45px; border: 0; border-radius: 0; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="bar">
+    <a href="./index.html">← iPad Notes Studio</a>
+    <strong>SQL Delete Statement</strong>
+    <button onclick="window.print()">Print / PDF</button>
+  </header>
+  <main class="paper">
+    <div id="note-content" class="writing" data-note-content>
+      <div class="note-block title-line" contenteditable="true"><span class="highlight-yellow">Sql</span></div>
+      <div class="note-block" contenteditable="true">Delete -&gt;</div>
+      <div class="note-block indent" contenteditable="true">Delete from Table name where Condition</div>
+      <div class="space-line"></div>
+      <div class="note-block indent" contenteditable="true">Examl -&gt;</div>
+      <div class="note-block indent" contenteditable="true">Delete user from users where email = "i am user";</div>
+    </div>
+  </main>
+  <script>
+    const noteContent = document.getElementById('note-content');
+    const storageKey = 'ipad-note:sql_ipad_notes.html';
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) noteContent.innerHTML = saved;
+    } catch (error) {
+      console.warn('This note is editable but could not be restored from local storage.', error);
+    }
+    noteContent.addEventListener('input', () => {
+      try { localStorage.setItem(storageKey, noteContent.innerHTML); }
+      catch (error) { console.warn('Could not save this note on this device.', error); }
+    });
+  </script>
+</body>
+</html>
