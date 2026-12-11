@@ -34,6 +34,9 @@
     .brand p { margin: 3px 0 0; color: #718096; font-size: 11px; }
     .top-actions, .toolbar, .toolbar-group, .section-head, .modal-actions { display: flex; align-items: center; gap: 8px; }
     .top-actions { justify-content: flex-end; }
+    .sync-badge { font-size: 11px; font-weight: 650; padding: 5px 10px; border-radius: 999px; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+    .sync-badge.ok { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
+    .sync-badge.err { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
     .btn { border: 1px solid #d7deea; background: #fff; color: #334155; border-radius: 9px; padding: 8px 11px; font-size: 12px; font-weight: 650; white-space: nowrap; }
     .btn:hover:not(:disabled) { background: #f3f6fb; }
     .btn.primary { color: #fff; border-color: #1d4ed8; background: linear-gradient(115deg,#2563eb,#4f46e5); }
@@ -42,7 +45,6 @@
     .btn.success:hover:not(:disabled) { background: #15803d; }
     .btn.danger { color: #dc2626; border-color: #fecaca; background: #fff; }
     .btn.danger:hover:not(:disabled) { background: #fef2f2; }
-    .btn.dark { color: white; border-color: #1e293b; background: #1e293b; }
     .btn.small { padding: 6px 9px; }
     .workspace { display: flex; flex: 1; min-height: 0; }
     .sidebar { width: 285px; display: flex; flex-direction: column; flex: 0 0 auto; background: #fff; border-right: 1px solid #dfe4ec; }
@@ -77,8 +79,7 @@
     .note-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; padding: 8px 13px; background: #fff; border-bottom: 1px solid #e5e9f0; }
     .note-meta input, .note-meta select { min-width: 0; padding: 7px 8px; border: 1px solid #e0e5ed; border-radius: 7px; font-size: 12px; background: #fff; }
     .note-meta input:disabled, .note-meta select:disabled { background: #f8fafc; color: #334155; border-color: transparent; cursor: default; opacity: 1; }
-    #activeTitle { width: 190px; font-weight: 700; }
-    #activeFilename { width: 205px; font-family: ui-monospace, monospace; }
+    #activeTitle { width: 220px; font-weight: 700; }
     .section-controls { display: inline-flex; align-items: center; gap: 5px; }
     .canvas-wrap { flex: 1; overflow: auto; padding: 22px; display: flex; justify-content: center; align-items: flex-start; }
     .paper-sheet { width: min(100%, 790px); min-height: 960px; padding: 38px 55px 85px; border: 1px solid #e8e4da; border-radius: 15px; background-color: var(--paper); box-shadow: 0 14px 35px #0f172a1a; }
@@ -100,10 +101,9 @@
     .dashboard h2 { margin: 0 0 5px; font-size: 19px; }
     .dashboard p { margin: 0 0 18px; color: #64748b; font-size: 12px; }
     .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(230px,1fr)); gap: 13px; }
-    .dashboard-card { display: block; padding: 17px; border: 1px solid #e1e6ee; border-radius: 12px; background: white; color: inherit; text-decoration: none; box-shadow: 0 3px 10px #0f172a08; }
+    .dashboard-card { display: block; padding: 17px; border: 1px solid #e1e6ee; border-radius: 12px; background: white; color: inherit; text-decoration: none; cursor: pointer; box-shadow: 0 3px 10px #0f172a08; }
     .dashboard-card:hover { border-color: #93c5fd; box-shadow: 0 7px 18px #0f172a12; }
     .dashboard-card h3 { margin: 10px 0 5px; font-size: 15px; }
-    .dashboard-card code { color: #64748b; font-size: 11px; }
     .dashboard-card time { display: block; margin-top: 12px; color: #94a3b8; font-size: 10px; }
     .modal-backdrop { position: fixed; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center; padding: 16px; background: #0f172a80; }
     .modal-backdrop.open { display: flex; }
@@ -135,7 +135,6 @@
       .indent { padding-left: 22px; }
       .note-meta { flex-wrap: wrap; }
       #activeTitle { flex: 1; }
-      #activeFilename { flex: 1; }
     }
     @media print {
       body { height: auto; overflow: visible; background: var(--paper); }
@@ -150,12 +149,12 @@
     <div class="brand">
       <button class="btn sidebar-toggle" style="display:none" onclick="toggleSidebar()" aria-label="Open notes">☰</button>
       <div class="brand-icon" aria-hidden="true">✎</div>
-      <div><h1>iPad Notes Studio</h1><p>Handwritten notes, linked to GitHub Pages</p></div>
+      <div><h1>iPad Notes Studio</h1><p>Handwritten notes synced with Firebase Firestore</p></div>
     </div>
     <div class="top-actions">
-      <button id="installButton" class="btn" onclick="installApp()" title="Install as a desktop app">Install Desktop App</button>
-      <button class="btn" onclick="openModal('githubModal')">GitHub Setup</button>
-      <button class="btn primary" id="pushButton" onclick="pushToGitHub()">Save &amp; Push to GitHub</button>
+      <span id="syncStatus" class="sync-badge">Connecting...</span>
+      <button id="installButton" class="btn" onclick="installApp()" title="Install as a desktop app">Install App</button>
+      <button class="btn primary" onclick="openShareModal()">🔗 Share Link</button>
     </div>
   </header>
   <div class="workspace">
@@ -174,7 +173,7 @@
         <input id="noteSearch" class="search" type="search" placeholder="Search notes..." oninput="renderSidebar()">
       </div>
       <div id="notesList" class="notes-list"></div>
-      <div class="sidebar-footer">Notes open in <b>View Only</b> mode. Click <b>Edit Page</b> to modify, <b>Save</b> to lock changes, or <b>Save &amp; Push</b> to publish.</div>
+      <div class="sidebar-footer">Notes open in <b>View Only</b> mode. Click <b>Edit Page</b> to edit, and <b>Save</b> to sync directly to Firebase Cloud.</div>
     </aside>
     <main class="main">
       <section id="editorView" class="main" aria-label="Note editor">
@@ -212,7 +211,6 @@
         </div>
         <div class="note-meta">
           <input id="activeTitle" aria-label="Note title" placeholder="Note title" disabled>
-          <input id="activeFilename" aria-label="Note filename" placeholder="note.html" disabled>
           <div class="section-controls">
             <select id="activeTag" aria-label="Note section" disabled></select>
             <button id="addSectionBtn" class="btn small hidden" onclick="addSection()" title="Add new section">＋ Section</button>
@@ -226,7 +224,7 @@
         </div>
       </section>
       <section id="dashboardView" class="dashboard hidden" aria-label="All notes">
-        <h2>All iPad Notes</h2><p id="dashboardDescription">Notes published to your GitHub Pages site.</p>
+        <h2>All iPad Notes</h2><p id="dashboardDescription">All notes synced with Firebase Firestore.</p>
         <div id="dashboardGrid" class="dashboard-grid"></div>
       </section>
     </main>
@@ -238,106 +236,151 @@
         <label class="field">Note title<input id="pasteTitle" placeholder="e.g. SQL Joins"></label>
         <label class="field">Section<select id="pasteTag"></select></label>
       </div>
-      <label class="field">HTML filename<input id="pasteFilename" placeholder="sql-joins.html"></label>
-      <label class="field">Standalone HTML<textarea id="pasteHtml" placeholder="Paste a complete HTML note document here..."></textarea></label>
+      <label class="field">HTML Content<textarea id="pasteHtml" placeholder="Paste HTML note content here..."></textarea></label>
       <div class="modal-actions"><button class="btn" onclick="closeModal('pasteModal')">Cancel</button><button class="btn primary" onclick="importHtmlNote()">Import Note</button></div>
-    </div>
-  </div>
-  <div id="githubModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="githubHeading">
-    <div class="modal">
-      <h2 id="githubHeading">GitHub Setup</h2>
-      <p class="hint">Pre-filled with your repository defaults. Just update the last characters of your Personal Access Token below and click Save Settings.</p>
-      <div class="form-grid">
-        <label class="field">GitHub username<input id="ghUsername" autocomplete="username" value="naresh1239"></label>
-        <label class="field">Repository<input id="ghRepo" value="ipad-notes"></label>
-      </div>
-      <div class="form-grid">
-        <label class="field">Branch<input id="ghBranch" value="main"></label>
-        <label class="field">Personal access token
-          <div style="display:flex; gap:6px; align-items:center; margin-top:5px;">
-            <input id="ghToken" type="text" style="margin-top:0; font-family:ui-monospace,monospace;" value="github_pat_11AXXXXXX0000000000_EDIT_LAST_CHARS">
-          </div>
-        </label>
-      </div>
-      <div class="modal-actions"><button class="btn" onclick="closeModal('githubModal')">Cancel</button><button class="btn primary" onclick="saveGitHubConfig()">Save Settings</button></div>
     </div>
   </div>
   <div id="shareModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="shareHeading">
     <div class="modal">
-      <h2 id="shareHeading">Note published</h2>
-      <p class="hint">Your note has been pushed to GitHub Pages. It may take a short time to appear if Pages is still building.</p>
-      <label class="field">Live note link<input id="shareUrl" readonly></label>
+      <h2 id="shareHeading">Share Note (View-Only Link)</h2>
+      <p class="hint">Anyone opening this link will view this note directly from Firebase Firestore in read-only mode.</p>
+      <label class="field">Direct Note URL<input id="shareUrl" readonly></label>
       <div class="modal-actions"><button class="btn" onclick="closeModal('shareModal')">Close</button><button class="btn" onclick="copyShareLink()">Copy Link</button><button class="btn primary" onclick="shareWhatsApp()">WhatsApp Share</button></div>
     </div>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script id="notes-registry" type="application/json">[{"id":"sql-ipad-notes","title":"SQL Delete Statement","filename":"sql_ipad_notes.html","tag":"SQL","updatedAt":"2026-12-11","paperStyle":"lined","bodyHtml":"<div class=\"note-block title-line\"><span class=\"highlight-yellow\">Sql</span></div><div class=\"note-block\">Delete -&gt;</div><div class=\"note-block indent\">Delete from Table name where Condition</div><div class=\"space-line\"></div><div class=\"note-block indent\">Examl -&gt;</div><div class=\"note-block indent\">Delete user from users where email = &quot;i am user&quot;;</div>","customHtml":""}]</script>
-  <script>
-    'use strict';
-    const NOTES_KEY = 'ipad-notes-studio-notes-v1';
-    const SECTIONS_KEY = 'ipad-notes-studio-sections-v1';
-    const CONFIG_KEY = 'ipad-notes-studio-github-v1';
-    const DEFAULT_SECTIONS = ['SQL', 'Java', 'DSA', 'Web Dev', 'General'];
-    const DEFAULT_GITHUB_CONFIG = {
-      username: 'naresh1239',
-      repo: 'ipad-notes',
-      branch: 'main',
-      token: 'github_pat_11AXXXXXX0000000000_EDIT_LAST_CHARS'
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getFirestore, collection, doc, getDocs, setDoc, deleteDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBh3TSb3GLL4ISa1QV6TJOza0-0XEBQjzQ",
+      authDomain: "ipad-notes-studio.firebaseapp.com",
+      projectId: "ipad-notes-studio",
+      storageBucket: "ipad-notes-studio.firebasestorage.app",
+      messagingSenderId: "1064400204755",
+      appId: "1:1064400204755:web:7429d89dd90b2d87917526",
+      measurementId: "G-V2XN4B50G2"
     };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const NOTES_KEY = 'ipad-notes-firestore-cache-v1';
+    const SECTIONS_KEY = 'ipad-notes-firestore-sections-v1';
+    const DEFAULT_SECTIONS = ['SQL', 'Java', 'DSA', 'Web Dev', 'General'];
     const STARTER = {
       id: 'sql-ipad-notes',
       title: 'SQL Delete Statement',
-      filename: 'sql_ipad_notes.html',
       tag: 'SQL',
-      updatedAt: '2026-12-11',
+      updatedAt: new Date().toISOString(),
       paperStyle: 'lined',
-      bodyHtml: '<div class="note-block title-line"><span class="highlight-yellow">Sql</span></div><div class="note-block">Delete -&gt;</div><div class="note-block indent">Delete from Table name where Condition</div><div class="space-line"></div><div class="note-block indent">Examl -&gt;</div><div class="note-block indent">Delete user from users where email = &quot;i am user&quot;;</div>',
-      customHtml: '',
-      published: true
+      bodyHtml: '<div class="note-block title-line"><span class="highlight-yellow">Sql</span></div><div class="note-block">Delete -&gt;</div><div class="note-block indent">Delete from Table name where Condition</div><div class="space-line"></div><div class="note-block indent">Examl -&gt;</div><div class="note-block indent">Delete user from users where email = &quot;i am user&quot;;</div>'
     };
+
     let notes = [];
-    let sections = [];
+    let sections = [...DEFAULT_SECTIONS];
     let activeNoteId = null;
     let isEditing = false;
     let editBackup = null;
-    let github = { ...DEFAULT_GITHUB_CONFIG };
     let installPrompt = null;
     let history = [];
     let historyIndex = -1;
     let toastTimer;
     const canvas = document.getElementById('noteCanvas');
 
-    function safeNotes(value) {
-      if (!Array.isArray(value)) return [];
-      return value.filter(n => n && typeof n === 'object' && typeof n.title === 'string' && typeof n.filename === 'string' && typeof n.bodyHtml === 'string');
+    function setSyncBadge(text, state) {
+      const badge = document.getElementById('syncStatus');
+      badge.textContent = text;
+      badge.className = 'sync-badge' + (state ? ` ${state}` : '');
     }
-    function readLocalNotes() {
-      try { return safeNotes(JSON.parse(localStorage.getItem(NOTES_KEY) || '[]')); }
-      catch (error) { console.warn('Could not read local notes:', error); return []; }
-    }
-    function saveLocalNotes() {
-      try { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); }
-      catch (error) { console.error('Could not save notes locally:', error); showToast('Could not save notes in this browser.'); }
-    }
-    function readLocalSections() {
+
+    function saveLocalCache() {
       try {
-        const stored = JSON.parse(localStorage.getItem(SECTIONS_KEY) || 'null');
-        if (Array.isArray(stored) && stored.length) return [...new Set(['General', ...stored.map(s => String(s).trim()).filter(Boolean)])];
-      } catch (error) { console.warn('Could not read sections:', error); }
-      return [...DEFAULT_SECTIONS];
+        localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
+        localStorage.setItem(SECTIONS_KEY, JSON.stringify(sections));
+      } catch (e) { console.warn('Local cache save warning:', e); }
     }
-    function saveLocalSections() {
-      try { localStorage.setItem(SECTIONS_KEY, JSON.stringify(sections)); }
-      catch (error) { console.warn('Could not save sections:', error); }
+
+    function readLocalCache() {
+      try {
+        const cachedNotes = JSON.parse(localStorage.getItem(NOTES_KEY) || '[]');
+        const cachedSecs = JSON.parse(localStorage.getItem(SECTIONS_KEY) || 'null');
+        if (Array.isArray(cachedNotes) && cachedNotes.length) notes = cachedNotes;
+        if (Array.isArray(cachedSecs) && cachedSecs.length) sections = [...new Set(['General', ...cachedSecs])];
+      } catch (e) { console.warn('Local cache read warning:', e); }
     }
+
+    async function syncNoteToCloud(note) {
+      setSyncBadge('Syncing...', '');
+      try {
+        await setDoc(doc(db, 'notes', note.id), {
+          id: note.id,
+          title: note.title,
+          tag: note.tag || 'General',
+          updatedAt: note.updatedAt || new Date().toISOString(),
+          paperStyle: note.paperStyle || 'lined',
+          bodyHtml: note.bodyHtml
+        });
+        setSyncBadge('☁️ Cloud Synced', 'ok');
+      } catch (err) {
+        console.error('Firestore save error:', err);
+        setSyncBadge('⚠️ Offline / Sync Error', 'err');
+        showToast('Saved locally, but Firebase sync failed: ' + err.message);
+      }
+    }
+
+    async function syncSectionsToCloud() {
+      try {
+        await setDoc(doc(db, 'settings', 'sections'), { list: sections });
+      } catch (err) {
+        console.warn('Could not sync sections to Firestore:', err);
+      }
+    }
+
+    async function loadFromCloud() {
+      setSyncBadge('Loading Cloud...', '');
+      try {
+        // Load Sections
+        const secSnap = await getDoc(doc(db, 'settings', 'sections'));
+        if (secSnap.exists() && Array.isArray(secSnap.data().list)) {
+          sections = [...new Set(['General', ...secSnap.data().list])];
+        }
+
+        // Load Notes
+        const querySnap = await getDocs(collection(db, 'notes'));
+        const cloudNotes = [];
+        querySnap.forEach(docSnap => {
+          const data = docSnap.data();
+          if (data && data.title) cloudNotes.push({ id: docSnap.id, ...data });
+        });
+
+        if (cloudNotes.length > 0) {
+          cloudNotes.sort((a, b) => (Date.parse(b.updatedAt || '') || 0) - (Date.parse(a.updatedAt || '') || 0));
+          notes = cloudNotes;
+        } else if (notes.length === 0) {
+          notes = [{ ...STARTER }];
+          await syncNoteToCloud(notes[0]);
+        }
+
+        syncSectionsFromNotes();
+        saveLocalCache();
+        setSyncBadge('☁️ Cloud Synced', 'ok');
+      } catch (err) {
+        console.error('Firestore load error:', err);
+        setSyncBadge('⚠️ Offline Mode', 'err');
+        if (!notes.length) notes = [{ ...STARTER }];
+      }
+    }
+
     function syncSectionsFromNotes() {
       const set = new Set([...sections, 'General']);
       notes.forEach(n => { if (n.tag && n.tag.trim()) set.add(n.tag.trim()); });
       sections = [...set];
-      saveLocalSections();
       renderSectionDropdowns();
     }
+
     function renderSectionDropdowns() {
       const activeSelect = document.getElementById('activeTag');
       const pasteSelect = document.getElementById('pasteTag');
@@ -353,66 +396,45 @@
       if (sections.includes(currentActive)) activeSelect.value = currentActive;
       filterSelect.value = (currentFilter === 'ALL' || sections.includes(currentFilter)) ? currentFilter : 'ALL';
     }
-    function mergeNotes(primary, secondary) {
-      const merged = new Map();
-      [...primary, ...secondary].forEach(note => {
-        const existing = merged.get(note.filename);
-        const incomingTime = Date.parse(note.updatedAt || '') || 0;
-        const existingTime = Date.parse(existing?.updatedAt || '') || 0;
-        if (!existing || incomingTime >= existingTime) merged.set(note.filename, { ...existing, ...note });
-      });
-      return [...merged.values()];
-    }
-    async function init() {
-      sections = readLocalSections();
-      let registry = [];
-      try { registry = safeNotes(JSON.parse(document.getElementById('notes-registry').textContent)).map(note => ({ ...note, published: true })); } catch (error) { console.warn('Embedded notes registry is invalid:', error); }
-      notes = mergeNotes(registry.length ? registry : [STARTER], readLocalNotes());
-      try {
-        const manifestUrl = new URL('./notes-manifest.json', location.href);
-        manifestUrl.searchParams.set('refresh', String(Date.now()));
-        const response = await fetch(manifestUrl, { cache: 'no-store' });
-        if (response.ok) {
-          const manifest = await response.json();
-          if (Array.isArray(manifest.notes)) notes = mergeNotes(notes, safeNotes(manifest.notes).map(note => ({ ...note, published: true })));
-        }
-      } catch (error) { console.info('Using the cached notes registry while offline.', error); }
-      if (!notes.length) notes = [{ ...STARTER }];
-      activeNoteId = notes[0].id;
-      try {
-        const config = JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}');
-        github = {
-          username: config.username || DEFAULT_GITHUB_CONFIG.username,
-          repo: config.repo || DEFAULT_GITHUB_CONFIG.repo,
-          branch: config.branch || DEFAULT_GITHUB_CONFIG.branch,
-          token: config.token || DEFAULT_GITHUB_CONFIG.token
-        };
-      } catch (error) { console.warn('Could not read GitHub settings:', error); }
-      document.getElementById('ghUsername').value = github.username;
-      document.getElementById('ghRepo').value = github.repo;
-      document.getElementById('ghBranch').value = github.branch;
-      document.getElementById('ghToken').value = github.token;
 
-      syncSectionsFromNotes();
-      saveLocalNotes();
+    async function init() {
+      readLocalCache();
+      renderSectionDropdowns();
+      if (notes.length) {
+        activeNoteId = notes[0].id;
+        renderSidebar();
+        loadActiveNote();
+      }
+
+      await loadFromCloud();
+
+      // Check if opened via ?note=<id> share link
+      const sharedId = new URLSearchParams(location.search).get('note');
+      if (sharedId && notes.some(n => n.id === sharedId)) {
+        activeNoteId = sharedId;
+      } else if (!activeNoteId || !notes.some(n => n.id === activeNoteId)) {
+        activeNoteId = notes[0].id;
+      }
+
       renderSidebar();
       renderDashboard();
       loadActiveNote();
       exitEditModeUI();
+
       canvas.addEventListener('input', onCanvasInput);
       window.addEventListener('beforeinstallprompt', event => {
         event.preventDefault();
         installPrompt = event;
-        document.getElementById('installButton').title = 'Install iPad Notes Studio';
       });
       window.addEventListener('appinstalled', () => { installPrompt = null; showToast('iPad Notes Studio installed.'); });
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-        navigator.serviceWorker.register('./sw.js').catch(error => console.error('Service worker registration failed:', error));
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
       }
     }
+
     function activeNote() { return notes.find(note => note.id === activeNoteId) || notes[0]; }
 
-    // --- VIEW ONLY / EDIT / SAVE MODE LOGIC ---
+    // --- VIEW ONLY / EDIT / SAVE MODE ---
     function setCanvasEditable(editable) {
       canvas.classList.toggle('is-editing', editable);
       const blocks = canvas.querySelectorAll('.note-block, [contenteditable]');
@@ -427,13 +449,12 @@
       }
     }
 
-    function enterEditMode() {
+    window.enterEditMode = function() {
       const note = activeNote();
       if (!note) return;
       isEditing = true;
       editBackup = {
         title: note.title,
-        filename: note.filename,
         tag: note.tag || 'General',
         paperStyle: note.paperStyle || 'lined',
         bodyHtml: canvas.innerHTML
@@ -448,14 +469,13 @@
       document.getElementById('delSectionBtn').classList.remove('hidden');
 
       document.getElementById('activeTitle').disabled = false;
-      document.getElementById('activeFilename').disabled = false;
       document.getElementById('activeTag').disabled = false;
 
       setCanvasEditable(true);
       resetHistory();
       const firstEditable = canvas.querySelector('[contenteditable="true"]') || canvas;
       firstEditable.focus();
-    }
+    };
 
     function exitEditModeUI() {
       isEditing = false;
@@ -470,42 +490,33 @@
       document.getElementById('delSectionBtn').classList.add('hidden');
 
       document.getElementById('activeTitle').disabled = true;
-      document.getElementById('activeFilename').disabled = true;
       document.getElementById('activeTag').disabled = true;
 
       setCanvasEditable(false);
     }
 
-    function saveAndExitEditMode() {
+    window.saveAndExitEditMode = async function() {
       const note = activeNote();
       if (!note) return;
       note.title = document.getElementById('activeTitle').value.trim() || 'Untitled Note';
-      try {
-        note.filename = normalizeFilename(document.getElementById('activeFilename').value);
-      } catch (error) {
-        showToast(error.message);
-        return;
-      }
       note.tag = document.getElementById('activeTag').value || 'General';
-      document.getElementById('activeFilename').value = note.filename;
 
       setCanvasEditable(false);
       note.bodyHtml = canvas.innerHTML;
-      note.customHtml = '';
       note.updatedAt = new Date().toISOString();
 
-      saveLocalNotes();
+      saveLocalCache();
       renderSidebar();
       renderDashboard();
       exitEditModeUI();
-      showToast('Note saved in View Only mode.');
-    }
+      await syncNoteToCloud(note);
+      showToast('Note saved & synced to Firebase!');
+    };
 
-    function cancelEditMode() {
+    window.cancelEditMode = function() {
       const note = activeNote();
       if (note && editBackup) {
         note.title = editBackup.title;
-        note.filename = editBackup.filename;
         note.tag = editBackup.tag;
         note.paperStyle = editBackup.paperStyle;
         note.bodyHtml = editBackup.bodyHtml;
@@ -513,59 +524,64 @@
       loadActiveNote();
       exitEditModeUI();
       showToast('Changes discarded.');
-    }
+    };
 
     // --- SECTION ADD & DELETE ---
-    function addSection() {
+    window.addSection = async function() {
       const name = prompt('Enter new section name:');
       if (!name || !name.trim()) return;
       const clean = name.trim();
       if (!sections.includes(clean)) {
         sections.push(clean);
-        saveLocalSections();
+        saveLocalCache();
         renderSectionDropdowns();
+        await syncSectionsToCloud();
       }
       document.getElementById('activeTag').value = clean;
       showToast(`Section "${clean}" added.`);
-    }
+    };
 
-    function deleteCurrentSection() {
+    window.deleteCurrentSection = async function() {
       const currentSec = document.getElementById('activeTag').value;
       if (currentSec === 'General') {
         showToast('"General" section cannot be deleted.');
         return;
       }
-      if (!confirm(`Delete section "${currentSec}"? Any notes in this section will move to "General".`)) return;
+      if (!confirm(`Delete section "${currentSec}"? Notes in this section will move to "General".`)) return;
 
+      const affectedNotes = [];
       notes.forEach(n => {
-        if (n.tag === currentSec) n.tag = 'General';
+        if (n.tag === currentSec) {
+          n.tag = 'General';
+          affectedNotes.push(n);
+        }
       });
       sections = sections.filter(s => s !== currentSec);
-      saveLocalSections();
-      saveLocalNotes();
+      saveLocalCache();
       renderSectionDropdowns();
       document.getElementById('activeTag').value = 'General';
       renderSidebar();
       renderDashboard();
+
+      await syncSectionsToCloud();
+      for (const n of affectedNotes) await syncNoteToCloud(n);
       showToast(`Section "${currentSec}" deleted.`);
-    }
+    };
 
     // --- DELETE NOTE ---
-    async function deleteNoteById(event, id) {
+    window.deleteNoteById = async function(event, id) {
       event.stopPropagation();
       const target = notes.find(n => n.id === id);
       if (!target) return;
-      if (!confirm(`Delete note "${target.title}" (${target.filename})?`)) return;
+      if (!confirm(`Delete note "${target.title}" permanently?`)) return;
 
-      const wasPublished = target.published === true && github.username && github.repo && github.token && !github.token.includes('EDIT_LAST_CHARS');
       notes = notes.filter(n => n.id !== id);
       if (!notes.length) {
         const blankId = `note-${Date.now()}`;
         notes.push({
-          id: blankId, title: 'Untitled Note', filename: `${blankId}.html`, tag: 'General',
+          id: blankId, title: 'Untitled Note', tag: 'General',
           updatedAt: new Date().toISOString(), paperStyle: 'lined',
-          bodyHtml: '<div class="note-block title-line">New Note</div><div class="note-block indent">Write your notes here...</div>',
-          customHtml: '', published: false
+          bodyHtml: '<div class="note-block title-line">New Note</div><div class="note-block indent">Write your notes here...</div>'
         });
       }
       if (activeNoteId === id) {
@@ -573,35 +589,19 @@
         loadActiveNote();
         exitEditModeUI();
       }
-      saveLocalNotes();
+      saveLocalCache();
       renderSidebar();
       renderDashboard();
 
-      if (wasPublished && confirm(`Also delete "${target.filename}" from your GitHub repository?`)) {
-        try {
-          await deleteGitHubFile(target.filename, `Delete note: ${target.title}`);
-          const publishedRegistry = registryForPublish();
-          await putGitHubFile('notes-manifest.json', JSON.stringify({ name: 'iPad Notes Studio', updatedAt: new Date().toISOString(), notes: publishedRegistry }, null, 2), 'Update notes registry after delete');
-          const updatedIndex = await appHtmlWithRegistry(publishedRegistry);
-          await putGitHubFile('index.html', updatedIndex, 'Update registry after deleting note');
-          showToast('Note deleted locally and from GitHub.');
-        } catch (err) {
-          console.error(err);
-          showToast('Deleted locally, but GitHub delete failed: ' + err.message);
-        }
-      } else {
-        showToast('Note deleted.');
+      try {
+        await deleteDoc(doc(db, 'notes', id));
+        showToast('Note deleted from Firebase.');
+      } catch (err) {
+        console.error('Firestore delete error:', err);
+        showToast('Deleted locally, cloud delete failed.');
       }
-    }
+    };
 
-    function saveCanvas() {
-      const note = activeNote();
-      if (!note) return;
-      note.bodyHtml = canvas.innerHTML;
-      note.customHtml = '';
-      note.updatedAt = new Date().toISOString();
-      saveLocalNotes();
-    }
     function onCanvasInput() {
       if (!isEditing) return;
       const value = canvas.innerHTML;
@@ -610,7 +610,6 @@
         history.push(value);
         historyIndex = history.length - 1;
       }
-      saveCanvas();
     }
     function resetHistory() { history = [canvas.innerHTML]; historyIndex = 0; }
     function applyHistory(index) {
@@ -618,18 +617,17 @@
       historyIndex = index;
       canvas.innerHTML = history[index];
       setCanvasEditable(isEditing);
-      saveCanvas();
     }
-    function undoEdit() { applyHistory(historyIndex - 1); }
-    function redoEdit() { applyHistory(historyIndex + 1); }
+    window.undoEdit = () => applyHistory(historyIndex - 1);
+    window.redoEdit = () => applyHistory(historyIndex + 1);
 
-    function renderSidebar() {
+    window.renderSidebar = function() {
       const query = document.getElementById('noteSearch').value.trim().toLowerCase();
       const filterSec = document.getElementById('sectionFilter').value;
       const list = document.getElementById('notesList');
       const visible = notes.filter(note => {
         const matchesSec = filterSec === 'ALL' || (note.tag || 'General') === filterSec;
-        const matchesQuery = `${note.title} ${note.filename} ${note.tag || ''}`.toLowerCase().includes(query);
+        const matchesQuery = `${note.title} ${note.tag || ''}`.toLowerCase().includes(query);
         return matchesSec && matchesQuery;
       });
       if (!visible.length) { list.innerHTML = '<p class="hint" style="padding:10px">No notes match your filter.</p>'; return; }
@@ -638,18 +636,19 @@
           <button class="note-item ${note.id === activeNoteId ? 'active' : ''}" onclick="selectNote('${escapeAttribute(note.id)}')">
             <span class="tag">${escapeHtml(note.tag || 'General')}</span>
             <strong>${escapeHtml(note.title)}</strong>
-            <small>${escapeHtml(note.filename)}</small>
+            <small>${escapeHtml(formatDate(note.updatedAt))}</small>
           </button>
           <button class="note-del-btn" title="Delete note" aria-label="Delete note" onclick="deleteNoteById(event, '${escapeAttribute(note.id)}')">🗑️</button>
         </div>`).join('');
-    }
+    };
+
     function renderDashboard() {
       const grid = document.getElementById('dashboardGrid');
-      const publishedNotes = notes.filter(note => note.published !== false);
-      document.getElementById('dashboardDescription').textContent = `${publishedNotes.length} note${publishedNotes.length === 1 ? '' : 's'} in the notes registry. Published notes open as standalone view-only HTML pages.`;
-      grid.innerHTML = publishedNotes.map(note => `<a class="dashboard-card" href="./${encodeURIComponent(note.filename)}"><span class="tag">${escapeHtml(note.tag || 'General')}</span><h3>${escapeHtml(note.title)}</h3><code>${escapeHtml(note.filename)}</code><time>${escapeHtml(formatDate(note.updatedAt))}</time></a>`).join('');
+      document.getElementById('dashboardDescription').textContent = `${notes.length} note${notes.length === 1 ? '' : 's'} synced in Firebase Firestore.`;
+      grid.innerHTML = notes.map(note => `<div class="dashboard-card" onclick="selectNote('${escapeAttribute(note.id)}')"><span class="tag">${escapeHtml(note.tag || 'General')}</span><h3>${escapeHtml(note.title)}</h3><time>${escapeHtml(formatDate(note.updatedAt))}</time></div>`).join('');
     }
-    function selectNote(id) {
+
+    window.selectNote = function(id) {
       if (isEditing && !confirm('You are currently editing a note. Discard unsaved changes and switch?')) return;
       activeNoteId = id;
       loadActiveNote();
@@ -658,20 +657,21 @@
       document.getElementById('editorView').classList.remove('hidden');
       document.getElementById('dashboardView').classList.add('hidden');
       if (innerWidth <= 820) toggleSidebar(false);
-    }
-    function showDashboard() {
+    };
+
+    window.showDashboard = function() {
       if (isEditing && !confirm('Discard unsaved changes and open All Notes?')) return;
       exitEditModeUI();
       renderDashboard();
       document.getElementById('editorView').classList.add('hidden');
       document.getElementById('dashboardView').classList.remove('hidden');
       if (innerWidth <= 820) toggleSidebar(false);
-    }
+    };
+
     function loadActiveNote() {
       const note = activeNote();
       if (!note) return;
       document.getElementById('activeTitle').value = note.title;
-      document.getElementById('activeFilename').value = note.filename;
       if (!sections.includes(note.tag || 'General')) {
         sections.push(note.tag || 'General');
         renderSectionDropdowns();
@@ -685,25 +685,18 @@
       setCanvasEditable(isEditing);
       resetHistory();
     }
-    function normalizeFilename(value) {
-      let filename = String(value || '').trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9._-]/g, '');
-      if (!filename.endsWith('.html')) filename += '.html';
-      if (!filename || filename === '.html') filename = `note-${Date.now()}.html`;
-      if (['index.html', 'notes-manifest.json', 'manifest.json', 'sw.js'].includes(filename)) throw new Error('That filename is reserved by the app.');
-      return filename;
-    }
-    function createBlankNote() {
+
+    window.createBlankNote = async function() {
       if (isEditing && !confirm('Discard unsaved changes on current note?')) return;
       const id = `note-${Date.now()}`;
-      const title = 'Untitled Note';
-      notes.unshift({
-        id, title, filename: `note-${Date.now()}.html`, tag: 'General',
+      const newNote = {
+        id, title: 'Untitled Note', tag: 'General',
         updatedAt: new Date().toISOString(), paperStyle: 'lined',
-        bodyHtml: '<div class="note-block title-line">New Note</div><div class="note-block indent">Write your notes here...</div>',
-        customHtml: '', published: false
-      });
+        bodyHtml: '<div class="note-block title-line">New Note</div><div class="note-block indent">Write your notes here...</div>'
+      };
+      notes.unshift(newNote);
       activeNoteId = id;
-      saveLocalNotes();
+      saveLocalCache();
       renderSidebar();
       renderDashboard();
       loadActiveNote();
@@ -711,36 +704,45 @@
       document.getElementById('dashboardView').classList.add('hidden');
       enterEditMode();
       document.getElementById('activeTitle').focus();
-    }
-    function importHtmlNote() {
+      await syncNoteToCloud(newNote);
+    };
+
+    window.importHtmlNote = async function() {
       const title = document.getElementById('pasteTitle').value.trim() || 'Imported Note';
-      let filename;
-      try { filename = normalizeFilename(document.getElementById('pasteFilename').value || `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.html`); }
-      catch (error) { showToast(error.message); return; }
       const source = document.getElementById('pasteHtml').value.trim();
-      if (!source) { showToast('Paste the standalone HTML note first.'); return; }
+      if (!source) { showToast('Paste the HTML note content first.'); return; }
       const parsed = new DOMParser().parseFromString(source, 'text/html');
       const content = parsed.querySelector('[data-note-content],#note-content,.handwriting-canvas,.handwriting-area,#noteEditor,#noteCanvas');
-      const bodyHtml = content ? content.innerHTML : parsed.body.innerHTML;
-      notes.unshift({ id: `note-${Date.now()}`, title, filename, tag: document.getElementById('pasteTag').value || 'General', updatedAt: new Date().toISOString(), paperStyle: 'lined', bodyHtml, customHtml: '', published: false });
-      activeNoteId = notes[0].id;
-      saveLocalNotes();
+      const bodyHtml = (content ? content.innerHTML : parsed.body.innerHTML).replace(/\s*contenteditable="[^"]*"/gi, '');
+      const newNote = {
+        id: `note-${Date.now()}`,
+        title,
+        tag: document.getElementById('pasteTag').value || 'General',
+        updatedAt: new Date().toISOString(),
+        paperStyle: 'lined',
+        bodyHtml
+      };
+      notes.unshift(newNote);
+      activeNoteId = newNote.id;
+      saveLocalCache();
       renderSidebar();
       renderDashboard();
       loadActiveNote();
       exitEditModeUI();
       closeModal('pasteModal');
       document.getElementById('pasteHtml').value = '';
-      showToast('HTML note imported in View Only mode.');
-    }
-    function changePaperStyle(style) {
+      await syncNoteToCloud(newNote);
+      showToast('HTML note imported & saved to Firebase.');
+    };
+
+    window.changePaperStyle = function(style) {
       const note = activeNote();
       if (!note) return;
       note.paperStyle = ['lined', 'dotted', 'plain'].includes(style) ? style : 'lined';
       document.getElementById('paperSheet').classList.remove('lined', 'dotted', 'plain');
       document.getElementById('paperSheet').classList.add(note.paperStyle);
-      saveLocalNotes();
-    }
+    };
+
     function formatSelection(style, value) {
       if (!isEditing) { showToast('Click "Edit Page" first.'); return; }
       const selection = window.getSelection();
@@ -754,150 +756,54 @@
       selection.removeAllRanges();
       canvas.dispatchEvent(new Event('input', { bubbles: true }));
     }
-    function applyInk(color) { formatSelection('color', color); }
-    function applyHighlight(className) { formatSelection('class', className); }
+    window.applyInk = color => formatSelection('color', color);
+    window.applyHighlight = className => formatSelection('class', className);
+
     function escapeHtml(value) { return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
     function escapeAttribute(value) { return escapeHtml(value).replace(/`/g, '&#96;'); }
     function formatDate(value) {
       const date = new Date(value || '');
       return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString();
     }
-    function openModal(id) { document.getElementById(id).classList.add('open'); }
-    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
-    function toggleSidebar(force) { const sidebar = document.getElementById('sidebar'); sidebar.classList.toggle('open', force === undefined ? !sidebar.classList.contains('open') : force); }
-    function showToast(message) { const toast = document.getElementById('toast'); toast.textContent = message; toast.classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('visible'), 2600); }
-    function saveGitHubConfig() {
-      github = {
-        username: document.getElementById('ghUsername').value.trim(),
-        repo: document.getElementById('ghRepo').value.trim(),
-        branch: document.getElementById('ghBranch').value.trim() || 'main',
-        token: document.getElementById('ghToken').value.trim()
-      };
-      if (!github.username || !github.repo || !github.token) { showToast('Username, repository, and token are required.'); return; }
-      try { localStorage.setItem(CONFIG_KEY, JSON.stringify(github)); }
-      catch (error) { console.error('Could not save GitHub settings:', error); showToast('Could not save settings in this browser.'); return; }
-      closeModal('githubModal'); showToast('GitHub settings saved on this device.');
+    window.openModal = id => document.getElementById(id).classList.add('open');
+    window.closeModal = id => document.getElementById(id).classList.remove('open');
+    window.toggleSidebar = force => {
+      const sidebar = document.getElementById('sidebar');
+      sidebar.classList.toggle('open', force === undefined ? !sidebar.classList.contains('open') : force);
+    };
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.classList.add('visible');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('visible'), 2600);
     }
-    function utf8ToBase64(value) {
-      const bytes = new TextEncoder().encode(value);
-      let binary = '';
-      bytes.forEach(byte => { binary += String.fromCharCode(byte); });
-      return btoa(binary);
-    }
-    function apiFileUrl(filename) {
-      return `https://api.github.com/repos/${encodeURIComponent(github.username)}/${encodeURIComponent(github.repo)}/contents/${encodeURIComponent(filename)}`;
-    }
-    async function putGitHubFile(filename, content, message) {
-      const url = apiFileUrl(filename);
-      const headers = { Authorization: `Bearer ${github.token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
-      const existing = await fetch(`${url}?ref=${encodeURIComponent(github.branch)}`, { headers });
-      let sha;
-      if (existing.ok) sha = (await existing.json()).sha;
-      else if (existing.status !== 404) {
-        const errorBody = await existing.json().catch(() => ({}));
-        throw new Error(`Could not check ${filename}: ${errorBody.message || `HTTP ${existing.status}`}`);
-      }
-      const payload = { message, content: utf8ToBase64(content), branch: github.branch };
-      if (sha) payload.sha = sha;
-      const response = await fetch(url, { method: 'PUT', headers, body: JSON.stringify(payload) });
-      if (!response.ok) {
-        const errorBody = await response.json().catch(() => ({}));
-        throw new Error(`Could not publish ${filename}: ${errorBody.message || `HTTP ${response.status}`}`);
-      }
-      return response.json();
-    }
-    async function deleteGitHubFile(filename, message) {
-      const url = apiFileUrl(filename);
-      const headers = { Authorization: `Bearer ${github.token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
-      const existing = await fetch(`${url}?ref=${encodeURIComponent(github.branch)}`, { headers });
-      if (existing.status === 404) return;
-      if (!existing.ok) throw new Error(`Could not locate ${filename} on GitHub.`);
-      const { sha } = await existing.json();
-      const response = await fetch(url, {
-        method: 'DELETE',
-        headers,
-        body: JSON.stringify({ message, sha, branch: github.branch })
-      });
-      if (!response.ok) {
-        const errorBody = await response.json().catch(() => ({}));
-        throw new Error(errorBody.message || `HTTP ${response.status}`);
-      }
-    }
-    function registryForPublish() {
-      return notes.filter(note => note.published !== false).map(note => ({
-        id: note.id, title: note.title, filename: note.filename, tag: note.tag || 'General',
-        updatedAt: note.updatedAt || new Date().toISOString().slice(0, 10),
-        paperStyle: note.paperStyle || 'lined', bodyHtml: note.bodyHtml, customHtml: note.customHtml || ''
-      }));
-    }
-    async function appHtmlWithRegistry(registry) {
-      const url = new URL('./index.html', location.href);
-      url.searchParams.set('refresh', String(Date.now()));
-      const response = await fetch(url, { cache: 'no-store' });
-      if (!response.ok) throw new Error(`Could not load the app page for registry update (HTTP ${response.status}).`);
-      const html = await response.text();
-      const start = '<script id="notes-registry" type="application/json">';
-      const end = '<\/script>';
-      const marker = html.indexOf(start);
-      if (marker === -1) throw new Error('The embedded notes registry was not found in index.html.');
-      const contentStart = marker + start.length;
-      const contentEnd = html.indexOf(end, contentStart);
-      if (contentEnd === -1) throw new Error('The embedded notes registry is incomplete.');
-      const json = JSON.stringify(registry).replace(/</g, '\\u003c');
-      return `${html.slice(0, contentStart)}${json}${html.slice(contentEnd)}`;
-    }
-    async function pushToGitHub() {
-      if (isEditing) saveAndExitEditMode();
-      if (!github.username || !github.repo || !github.token || github.token.includes('EDIT_LAST_CHARS')) {
-        openModal('githubModal');
-        showToast('Please update the last characters of your GitHub token first.');
-        return;
-      }
+
+    window.openShareModal = function() {
       const note = activeNote();
-      if (!note) { showToast('There is no active note to publish.'); return; }
-      try { note.filename = normalizeFilename(note.filename); }
-      catch (error) { showToast(error.message); return; }
-      const button = document.getElementById('pushButton');
-      button.disabled = true; button.textContent = 'Publishing...';
-      try {
-        await putGitHubFile(note.filename, standaloneNoteHtml(note), `Update note: ${note.title}`);
-        note.published = true;
-        saveLocalNotes();
-        const publishedRegistry = registryForPublish();
-        await putGitHubFile('notes-manifest.json', JSON.stringify({ name: 'iPad Notes Studio', updatedAt: new Date().toISOString(), notes: publishedRegistry }, null, 2), 'Update notes registry');
-        const updatedIndex = await appHtmlWithRegistry(publishedRegistry);
-        await putGitHubFile('index.html', updatedIndex, 'Update iPad Notes Studio registry');
-        document.getElementById('shareUrl').value = liveNoteUrl(note.filename);
-        renderDashboard(); openModal('shareModal'); showToast('Note, registry, and dashboard published.');
-      } catch (error) {
-        console.error('GitHub publish failed:', error);
-        showToast(error.message || 'GitHub publishing failed.');
-      } finally { button.disabled = false; button.textContent = 'Save & Push to GitHub'; }
-    }
-    function liveNoteUrl(filename) { return `https://${github.username}.github.io/${github.repo}/${encodeURIComponent(filename)}`; }
-    function copyShareLink() {
+      if (!note) return;
+      const url = new URL(location.href);
+      url.searchParams.set('note', note.id);
+      document.getElementById('shareUrl').value = url.toString();
+      openModal('shareModal');
+    };
+    window.copyShareLink = function() {
       const input = document.getElementById('shareUrl');
       input.select();
       navigator.clipboard?.writeText(input.value).then(() => showToast('Link copied.')).catch(() => { document.execCommand('copy'); showToast('Link copied.'); });
-    }
-    function shareWhatsApp() {
+    };
+    window.shareWhatsApp = function() {
       const note = activeNote();
       const url = document.getElementById('shareUrl').value;
       window.open(`https://wa.me/?text=${encodeURIComponent(`📓 ${note.title}\n${url}`)}`, '_blank', 'noopener');
-    }
-    async function installApp() {
-      if (!installPrompt) { showToast('In Chrome, use the install icon in the address bar or ⋮ → Install iPad Notes Studio.'); return; }
+    };
+    window.installApp = async function() {
+      if (!installPrompt) { showToast('In Chrome, use the install icon in the address bar or ⋮ → Install App.'); return; }
       installPrompt.prompt();
       await installPrompt.userChoice;
       installPrompt = null;
-    }
-    function standaloneNoteHtml(note) {
-      const cleanBodyHtml = String(note.bodyHtml || '').replace(/\s*contenteditable="[^"]*"/gi, '');
-      return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fbfaf6"><title>${escapeHtml(note.title)} — iPad Notes</title><link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Patrick+Hand&display=swap" rel="stylesheet"><style>
-*{box-sizing:border-box}body{margin:0;background:#eef1f5;color:#1e293b;font-family:system-ui,sans-serif}.bar{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;padding:12px 18px;background:#ffffffed;border-bottom:1px solid #e2e8f0}.bar a,.bar button{font:600 13px system-ui;color:#1d4ed8}.bar button{border:0;background:transparent;cursor:pointer}.paper{width:min(790px,calc(100% - 24px));min-height:960px;margin:26px auto;padding:38px 55px 80px;background-color:#fbfaf6;border:1px solid #e8e4da;border-radius:14px;box-shadow:0 12px 34px #0f172a1a;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 39px,#ddd8cb 39px,#ddd8cb 40px);background-position:0 25px}.writing{font-family:"Patrick Hand","Caveat",cursive;font-size:27px;line-height:40px;letter-spacing:.015em}.note-block{min-height:40px;color:#1e293b}.indent{padding-left:46px}.title-line{margin-bottom:6px;text-align:center;font-family:Caveat,"Patrick Hand",cursive;font-size:48px;font-weight:700;color:#1d4ed8}.space-line{height:42px}.highlight-yellow{background:linear-gradient(100deg,#fef08a00,#fef08af0 5%,#fde047b8 50%,#fef08af0 95%,#fef08a00);padding:1px 6px;border-radius:5px}.highlight-blue{background:#bae6fd;padding:1px 6px}.highlight-pink{background:#fbcfe8;padding:1px 6px}.highlight-green{background:#bbf7d0;padding:1px 6px}@media(max-width:600px){.paper{padding:27px 22px 65px;min-height:820px}.writing{font-size:23px}.indent{padding-left:22px}}@media print{body{background:#fbfaf6}.bar{display:none}.paper{width:100%;margin:0;padding:25px 45px;border:0;border-radius:0;box-shadow:none;min-height:100vh}}
-</style></head><body><header class="bar"><a href="./index.html">← iPad Notes Studio</a><strong>${escapeHtml(note.title)}</strong><button onclick="window.print()">Print / PDF</button></header><main class="paper"><div id="note-content" class="writing" data-note-content>${cleanBodyHtml}</div></main></body></html>`;
-    }
+    };
+
     window.addEventListener('DOMContentLoaded', init);
   </script>
 </body>
