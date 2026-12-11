@@ -1,31 +1,4 @@
-Aapke exact **`index.html`** code mein saari requested features—bina aapke existing GitHub API push, `notes-manifest.json`, PWA service worker, aur embedded registry logic ko tode—integrate kar di gayi hain:
 
-### Kya-kya Naya Add & Improve Hua Hai:
-
-1. **View-Only vs. Edit Page Mode + Save Button:**
-* Har note by default **View Only** mode mein khulta hai (editing toolbar aur dashed focus outline hidden rehti hai, title/filename/section locked rehte hain).
-* Top toolbar mein **✏️ Edit Page** button dabane par hi editing tools aur `contenteditable` blocks unlock hote hain.
-* **💾 Save** dabane par changes localStorage mein save hokar wapas **View Only** mode lag jata hai (aur **Cancel** dabane par unsaved edits revert ho jate hain).
-* Standalone published HTML pages (`standaloneNoteHtml`) bhi strictly view-only banayi gayi hain (unmein `contenteditable="true"` strip kar diya gaya hai taaki live link par koi accidentally edit na kar sake).
-
-
-2. **Delete Notes (with Confirmation & GitHub Cleanup Option):**
-* Sidebar mein har note card ke right side par ek delete (`🗑️`) button add kiya gaya hai.
-* Agar note pehle se GitHub par published hai, toh delete karte waqt option milega ki **GitHub repository se bhi uski `.html` file delete karni hai ya sirf local list se**.
-
-
-3. **Add & Delete Sections (Subjects/Tags):**
-* Sections ab dynamic hain aur `localStorage` mein persist hote hain.
-* Metadata bar mein section dropdown ke saath **`+`** (Add New Section) aur **`🗑️`** (Delete Section) buttons diye gaye hain. Section delete karne par uske saare notes safe rehkar `"General"` mein shift ho jate hain.
-
-
-4. **Bug Fix:** Aapke original CSS mein line 23 par `- { box-sizing: border-box; }` likha tha, jise fix karke `* { box-sizing: border-box; }` kar diya gaya hai.
-
----
-
-### Complete Updated `index.html`
-
-```html
 <!doctype html>
 <html lang="en">
 <head>
