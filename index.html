@@ -95,6 +95,8 @@
     .section-controls { display: inline-flex; align-items: center; gap: 5px; }
     .canvas-wrap { flex: 1; overflow: auto; padding: 22px; display: flex; justify-content: center; align-items: flex-start; }
     .paper-sheet { width: min(100%, 790px); min-height: 960px; padding: 38px 55px 85px; border: 1px solid #e8e4da; border-radius: 15px; background-color: var(--paper); box-shadow: 0 14px 35px #0f172a1a; }
+    .paper-sheet.full-html { padding: 0; overflow: hidden; background: transparent; }
+    #fullHtmlFrame { display: block; width: 100%; min-height: 960px; border: 0; background: transparent; }
     .lined { background-image: repeating-linear-gradient(to bottom,transparent 0,transparent calc(var(--line-step) - 1px),var(--paper-line) calc(var(--line-step) - 1px),var(--paper-line) var(--line-step)); background-position: 0 25px; }
     .dotted { background-image: radial-gradient(#c8c1b0 1.2px,transparent 1.2px); background-size: 24px 24px; background-position: 12px 12px; }
     .plain { background-image: none; }
@@ -155,6 +157,7 @@
       .paper-sheet { width: 100%; min-height: 100vh; padding: 25px 45px; border: 0; box-shadow: none; border-radius: 0; }
     }
   </style>
+  <style id="customNoteStyles"></style>
 </head>
 <body>
   <header class="topbar">
@@ -232,6 +235,7 @@
         <div class="canvas-wrap">
           <article id="paperSheet" class="paper-sheet lined">
             <div id="noteCanvas" class="handwriting" spellcheck="false"></div>
+            <iframe id="fullHtmlFrame" class="hidden" title="Standalone HTML note" sandbox="allow-same-origin"></iframe>
           </article>
         </div>
       </section>
@@ -292,6 +296,9 @@
     let historyIndex = -1;
     let toastTimer;
     const canvas = document.getElementById('noteCanvas');
+    const fullHtmlFrame = document.getElementById('fullHtmlFrame');
+    const customNoteStyles = document.getElementById('customNoteStyles');
+    let fullHtmlResizeObserver = null;
 
     function setSyncBadge(text, state) {
       const badge = document.getElementById('syncStatus');
@@ -312,7 +319,11 @@
         tag: note.tag || 'General',
         updatedAt: note.updatedAt || new Date().toISOString(),
         paperStyle: note.paperStyle || 'lined',
-        bodyHtml: note.bodyHtml
+        bodyHtml: note.htmlContent ?? note.bodyHtml ?? '',
+        htmlContent: note.htmlContent ?? note.bodyHtml ?? '',
+        customCss: note.customCss || '',
+        isFullHtml: Boolean(note.isFullHtml),
+        fullHtml: note.fullHtml || ''
       };
     }
 
@@ -406,6 +417,7 @@
       exitEditModeUI();
 
       canvas.addEventListener('input', onCanvasInput);
+      fullHtmlFrame.addEventListener('load', onFullHtmlFrameLoad);
       window.addEventListener('beforeinstallprompt', event => {
         event.preventDefault();
         installPrompt = event;
@@ -430,6 +442,50 @@
       }
     }
 
+    function currentBodyHtml() {
+      if (activeNote()?.isFullHtml) return fullHtmlFrame.contentDocument.body.innerHTML;
+      return canvas.innerHTML;
+    }
+
+    function setCurrentBodyHtml(html) {
+      if (activeNote()?.isFullHtml) fullHtmlFrame.contentDocument.body.innerHTML = html;
+      else canvas.innerHTML = html;
+    }
+
+    function setFullHtmlEditable(editable) {
+      const body = fullHtmlFrame.contentDocument?.body;
+      if (body) {
+        if (editable) body.setAttribute('contenteditable', 'true');
+        else body.removeAttribute('contenteditable');
+      }
+    }
+
+    function resizeFullHtmlFrame() {
+      const doc = fullHtmlFrame.contentDocument;
+      if (!doc?.body) return;
+      const height = Math.max(960, doc.documentElement.scrollHeight, doc.body.scrollHeight);
+      fullHtmlFrame.style.height = `${height}px`;
+    }
+
+    function onFullHtmlFrameLoad() {
+      if (fullHtmlResizeObserver) fullHtmlResizeObserver.disconnect();
+      const doc = fullHtmlFrame.contentDocument;
+      if (!doc?.body) return;
+      setFullHtmlEditable(isEditing);
+      doc.addEventListener('input', onCanvasInput);
+      fullHtmlResizeObserver = new ResizeObserver(resizeFullHtmlFrame);
+      fullHtmlResizeObserver.observe(doc.documentElement);
+      fullHtmlResizeObserver.observe(doc.body);
+      if (!isEditing) resetHistory();
+      resizeFullHtmlFrame();
+    }
+
+    function serializeStandaloneHtml(doc) {
+      const clone = doc.cloneNode(true);
+      clone.body.removeAttribute('contenteditable');
+      return `<!DOCTYPE html>\n${clone.documentElement.outerHTML}`;
+    }
+
     window.enterEditMode = function() {
       const note = activeNote();
       if (!note) return;
@@ -438,23 +494,26 @@
         title: note.title,
         tag: note.tag || 'General',
         paperStyle: note.paperStyle || 'lined',
-        bodyHtml: canvas.innerHTML
+        bodyHtml: currentBodyHtml()
       };
       document.getElementById('modeBadge').textContent = '✏️ Editing';
       document.getElementById('modeBadge').className = 'mode-pill edit';
       document.getElementById('editPageBtn').classList.add('hidden');
       document.getElementById('savePageBtn').classList.remove('hidden');
       document.getElementById('cancelEditBtn').classList.remove('hidden');
-      document.getElementById('editOnlyTools').classList.remove('hidden');
+      document.getElementById('editOnlyTools').classList.toggle('hidden', Boolean(note.isFullHtml));
       document.getElementById('addSectionBtn').classList.remove('hidden');
       document.getElementById('delSectionBtn').classList.remove('hidden');
 
       document.getElementById('activeTitle').disabled = false;
       document.getElementById('activeTag').disabled = false;
 
-      setCanvasEditable(true);
-      resetHistory();
-      const firstEditable = canvas.querySelector('[contenteditable="true"]') || canvas;
+      setCanvasEditable(!note.isFullHtml);
+      setFullHtmlEditable(Boolean(note.isFullHtml));
+      if (!note.isFullHtml) resetHistory();
+      const firstEditable = note.isFullHtml
+        ? fullHtmlFrame.contentDocument.body
+        : canvas.querySelector('[contenteditable="true"]') || canvas;
       firstEditable.focus();
     };
 
@@ -474,6 +533,7 @@
       document.getElementById('activeTag').disabled = true;
 
       setCanvasEditable(false);
+      setFullHtmlEditable(false);
     }
 
     window.saveAndExitEditMode = async function() {
@@ -483,7 +543,9 @@
         ...note,
         title: document.getElementById('activeTitle').value.trim() || 'Untitled Note',
         tag: document.getElementById('activeTag').value || 'General',
-        bodyHtml: canvas.innerHTML,
+        bodyHtml: currentBodyHtml(),
+        htmlContent: currentBodyHtml(),
+        fullHtml: note.isFullHtml ? serializeStandaloneHtml(fullHtmlFrame.contentDocument) : note.fullHtml,
         updatedAt: new Date().toISOString()
       };
       try {
@@ -492,6 +554,7 @@
         return;
       }
       Object.assign(note, updatedNote);
+      if (note.isFullHtml) fullHtmlFrame.srcdoc = note.fullHtml;
       setCanvasEditable(false);
       renderSidebar();
       renderDashboard();
@@ -506,6 +569,7 @@
         note.tag = editBackup.tag;
         note.paperStyle = editBackup.paperStyle;
         note.bodyHtml = editBackup.bodyHtml;
+        note.htmlContent = editBackup.bodyHtml;
       }
       loadActiveNote();
       exitEditModeUI();
@@ -595,18 +659,18 @@
 
     function onCanvasInput() {
       if (!isEditing) return;
-      const value = canvas.innerHTML;
+      const value = currentBodyHtml();
       if (history[historyIndex] !== value) {
         history = history.slice(0, historyIndex + 1);
         history.push(value);
         historyIndex = history.length - 1;
       }
     }
-    function resetHistory() { history = [canvas.innerHTML]; historyIndex = 0; }
+    function resetHistory() { history = [currentBodyHtml()]; historyIndex = 0; }
     function applyHistory(index) {
       if (index < 0 || index >= history.length) return;
       historyIndex = index;
-      canvas.innerHTML = history[index];
+      setCurrentBodyHtml(history[index]);
       setCanvasEditable(isEditing);
     }
     window.undoEdit = () => applyHistory(historyIndex - 1);
@@ -669,10 +733,15 @@
         document.getElementById('activeTitle').value = '';
         document.getElementById('activeTag').value = 'General';
         document.getElementById('paperStyle').value = 'lined';
-        document.getElementById('paperSheet').classList.remove('dotted', 'plain');
+        document.getElementById('paperSheet').classList.remove('dotted', 'plain', 'full-html');
         document.getElementById('paperSheet').classList.add('lined');
+        customNoteStyles.textContent = '';
+        canvas.classList.remove('hidden');
+        fullHtmlFrame.classList.add('hidden');
+        fullHtmlFrame.srcdoc = '';
         canvas.innerHTML = `<div class="note-block">${notesLoading ? 'Loading notes from Firestore...' : 'No notes yet. Create a blank note to get started.'}</div>`;
         setCanvasEditable(false);
+        setFullHtmlEditable(false);
         return;
       }
       document.getElementById('activeTitle').value = note.title;
@@ -685,9 +754,19 @@
       paper.classList.remove('lined', 'dotted', 'plain');
       paper.classList.add(note.paperStyle || 'lined');
       document.getElementById('paperStyle').value = note.paperStyle || 'lined';
-      canvas.innerHTML = note.bodyHtml;
-      setCanvasEditable(isEditing);
-      resetHistory();
+      paper.classList.toggle('full-html', Boolean(note.isFullHtml));
+      customNoteStyles.textContent = note.isFullHtml ? '' : scopeNoteCss(note.customCss || '');
+      canvas.classList.toggle('hidden', Boolean(note.isFullHtml));
+      fullHtmlFrame.classList.toggle('hidden', !note.isFullHtml);
+      if (note.isFullHtml) {
+        fullHtmlFrame.srcdoc = note.fullHtml || buildStandaloneHtml(note);
+        setFullHtmlEditable(isEditing);
+      } else {
+        canvas.innerHTML = note.htmlContent ?? note.bodyHtml ?? '';
+        fullHtmlFrame.srcdoc = '';
+        setCanvasEditable(isEditing);
+        resetHistory();
+      }
     }
 
     window.createBlankNote = async function() {
@@ -720,16 +799,27 @@
       const title = document.getElementById('pasteTitle').value.trim() || 'Imported Note';
       const source = document.getElementById('pasteHtml').value.trim();
       if (!source) { showToast('Paste the HTML note content first.'); return; }
-      const parsed = new DOMParser().parseFromString(source, 'text/html');
-      const content = parsed.querySelector('[data-note-content],#note-content,.handwriting-canvas,.handwriting-area,#noteEditor,#noteCanvas');
-      const bodyHtml = (content ? content.innerHTML : parsed.body.innerHTML).replace(/\s*contenteditable="[^"]*"/gi, '');
+      const doc = new DOMParser().parseFromString(source, 'text/html');
+      const isFullHtml = /<!doctype\s+html/i.test(source)
+        && /<html\b/i.test(source)
+        && /<head\b/i.test(source)
+        && /<body\b/i.test(source);
+      const content = doc.querySelector('[data-note-content],#note-content,.handwriting-canvas,.handwriting-area,#noteEditor,#noteCanvas');
+      const bodyHtml = isFullHtml
+        ? doc.body.innerHTML
+        : (content ? content.innerHTML : doc.body.innerHTML).replace(/\s*contenteditable="[^"]*"/gi, '');
+      const customCss = extractNoteCss(doc);
       const newNote = {
         id: `note-${Date.now()}`,
         title,
         tag: document.getElementById('pasteTag').value || 'General',
         updatedAt: new Date().toISOString(),
         paperStyle: 'lined',
-        bodyHtml
+        bodyHtml,
+        htmlContent: bodyHtml,
+        customCss,
+        isFullHtml,
+        fullHtml: isFullHtml ? serializeStandaloneHtml(doc) : ''
       };
       try {
         await syncNoteToCloud(newNote);
@@ -754,6 +844,140 @@
       document.getElementById('paperSheet').classList.remove('lined', 'dotted', 'plain');
       document.getElementById('paperSheet').classList.add(note.paperStyle);
     };
+
+    function extractNoteCss(doc) {
+      const fontImports = [...doc.querySelectorAll('head link[rel~="stylesheet"][href], body link[rel~="stylesheet"][href]')]
+        .filter(link => {
+          try { return new URL(link.href, location.href).hostname === 'fonts.googleapis.com'; }
+          catch { return false; }
+        })
+        .map(link => `@import url(${JSON.stringify(link.href)});`);
+      const styleRules = [...doc.querySelectorAll('head style, body style')]
+        .map(style => style.textContent || '');
+      return [...fontImports, ...styleRules].filter(Boolean).join('\n');
+    }
+
+    function findCssBoundary(css, start) {
+      let quote = '';
+      let parentheses = 0;
+      let brackets = 0;
+      for (let i = start; i < css.length; i++) {
+        const char = css[i];
+        if (quote) {
+          if (char === '\\') i++;
+          else if (char === quote) quote = '';
+          continue;
+        }
+        if (char === '/' && css[i + 1] === '*') {
+          const end = css.indexOf('*/', i + 2);
+          if (end === -1) return -1;
+          i = end + 1;
+        } else if (char === '"' || char === "'") quote = char;
+        else if (char === '(') parentheses++;
+        else if (char === ')') parentheses = Math.max(0, parentheses - 1);
+        else if (char === '[') brackets++;
+        else if (char === ']') brackets = Math.max(0, brackets - 1);
+        else if (!parentheses && !brackets && (char === ';' || char === '{')) return i;
+      }
+      return -1;
+    }
+
+    function findCssBlockEnd(css, start) {
+      let depth = 1;
+      let quote = '';
+      for (let i = start; i < css.length; i++) {
+        const char = css[i];
+        if (quote) {
+          if (char === '\\') i++;
+          else if (char === quote) quote = '';
+          continue;
+        }
+        if (char === '/' && css[i + 1] === '*') {
+          const end = css.indexOf('*/', i + 2);
+          if (end === -1) return -1;
+          i = end + 1;
+        } else if (char === '"' || char === "'") quote = char;
+        else if (char === '{') depth++;
+        else if (char === '}' && --depth === 0) return i;
+      }
+      return -1;
+    }
+
+    function splitCssSelectors(value) {
+      const selectors = [];
+      let start = 0;
+      let quote = '';
+      let parentheses = 0;
+      let brackets = 0;
+      for (let i = 0; i < value.length; i++) {
+        const char = value[i];
+        if (quote) {
+          if (char === '\\') i++;
+          else if (char === quote) quote = '';
+        } else if (char === '"' || char === "'") quote = char;
+        else if (char === '(') parentheses++;
+        else if (char === ')') parentheses--;
+        else if (char === '[') brackets++;
+        else if (char === ']') brackets--;
+        else if (char === ',' && !parentheses && !brackets) {
+          selectors.push(value.slice(start, i).trim());
+          start = i + 1;
+        }
+      }
+      selectors.push(value.slice(start).trim());
+      return selectors;
+    }
+
+    function scopeNoteCss(css) {
+      const scope = '#noteCanvas';
+      const scopeSelector = selector => {
+        let scoped = selector.replace(/(^|[\s>+~])(?:html|body|:root)(?=$|[\s>+~.#:[\]])/gi, `$1${scope}`);
+        scoped = scoped.replace(/#noteCanvas(?:\s+#noteCanvas)+/g, scope);
+        return scoped.startsWith(scope) ? scoped : `${scope} ${scoped}`;
+      };
+      const transform = rules => {
+        let output = '';
+        let cursor = 0;
+        while (cursor < rules.length) {
+          const boundary = findCssBoundary(rules, cursor);
+          if (boundary < 0) {
+            output += rules.slice(cursor);
+            break;
+          }
+          const prelude = rules.slice(cursor, boundary);
+          if (rules[boundary] === ';') {
+            output += `${prelude};`;
+            cursor = boundary + 1;
+            continue;
+          }
+          const end = findCssBlockEnd(rules, boundary + 1);
+          if (end < 0) {
+            output += rules.slice(cursor);
+            break;
+          }
+          const body = rules.slice(boundary + 1, end);
+          if (/^\s*@(?:media|supports|container|layer|document)\b/i.test(prelude)) {
+            output += `${prelude}{${transform(body)}}`;
+          } else if (/^\s*@/.test(prelude)) {
+            output += `${prelude}{${body}}`;
+          } else {
+            output += `${splitCssSelectors(prelude).map(scopeSelector).join(', ')}{${body}}`;
+          }
+          cursor = end + 1;
+        }
+        return output;
+      };
+      return transform(css);
+    }
+
+    function buildStandaloneHtml(note) {
+      const doc = new DOMParser().parseFromString('<!DOCTYPE html><html><head></head><body></body></html>', 'text/html');
+      const style = doc.createElement('style');
+      style.textContent = note.customCss || '';
+      doc.head.appendChild(style);
+      doc.body.innerHTML = note.htmlContent ?? note.bodyHtml ?? '';
+      return serializeStandaloneHtml(doc);
+    }
 
     function formatSelection(style, value) {
       if (!isEditing) { showToast('Click "Edit Page" first.'); return; }
