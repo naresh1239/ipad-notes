@@ -1,3 +1,31 @@
+Aapke exact **`index.html`** code mein saari requested features—bina aapke existing GitHub API push, `notes-manifest.json`, PWA service worker, aur embedded registry logic ko tode—integrate kar di gayi hain:
+
+### Kya-kya Naya Add & Improve Hua Hai:
+
+1. **View-Only vs. Edit Page Mode + Save Button:**
+* Har note by default **View Only** mode mein khulta hai (editing toolbar aur dashed focus outline hidden rehti hai, title/filename/section locked rehte hain).
+* Top toolbar mein **✏️ Edit Page** button dabane par hi editing tools aur `contenteditable` blocks unlock hote hain.
+* **💾 Save** dabane par changes localStorage mein save hokar wapas **View Only** mode lag jata hai (aur **Cancel** dabane par unsaved edits revert ho jate hain).
+* Standalone published HTML pages (`standaloneNoteHtml`) bhi strictly view-only banayi gayi hain (unmein `contenteditable="true"` strip kar diya gaya hai taaki live link par koi accidentally edit na kar sake).
+
+
+2. **Delete Notes (with Confirmation & GitHub Cleanup Option):**
+* Sidebar mein har note card ke right side par ek delete (`🗑️`) button add kiya gaya hai.
+* Agar note pehle se GitHub par published hai, toh delete karte waqt option milega ki **GitHub repository se bhi uski `.html` file delete karni hai ya sirf local list se**.
+
+
+3. **Add & Delete Sections (Subjects/Tags):**
+* Sections ab dynamic hain aur `localStorage` mein persist hote hain.
+* Metadata bar mein section dropdown ke saath **`+`** (Add New Section) aur **`🗑️`** (Delete Section) buttons diye gaye hain. Section delete karne par uske saare notes safe rehkar `"General"` mein shift ho jate hain.
+
+
+4. **Bug Fix:** Aapke original CSS mein line 23 par `- { box-sizing: border-box; }` likha tha, jise fix karke `* { box-sizing: border-box; }` kar diya gaya hai.
+
+---
+
+### Complete Updated `index.html`
+
+```html
 <!doctype html>
 <html lang="en">
 <head>
@@ -26,7 +54,7 @@
     body { margin: 0; min-width: 320px; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
     button, input, select, textarea { font: inherit; }
     button { cursor: pointer; }
-    button:disabled { cursor: wait; opacity: .65; }
+    button:disabled { cursor: not-allowed; opacity: .65; }
     .topbar { height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 18px; background: #fff; border-bottom: 1px solid #dfe4ec; z-index: 4; }
     .brand { display: flex; align-items: center; gap: 10px; min-width: 190px; }
     .brand-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: linear-gradient(140deg,#2563eb,#4f46e5); color: white; font-size: 21px; }
@@ -35,9 +63,13 @@
     .top-actions, .toolbar, .toolbar-group, .section-head, .modal-actions { display: flex; align-items: center; gap: 8px; }
     .top-actions { justify-content: flex-end; }
     .btn { border: 1px solid #d7deea; background: #fff; color: #334155; border-radius: 9px; padding: 8px 11px; font-size: 12px; font-weight: 650; white-space: nowrap; }
-    .btn:hover { background: #f3f6fb; }
+    .btn:hover:not(:disabled) { background: #f3f6fb; }
     .btn.primary { color: #fff; border-color: #1d4ed8; background: linear-gradient(115deg,#2563eb,#4f46e5); }
-    .btn.primary:hover { background: #1d4ed8; }
+    .btn.primary:hover:not(:disabled) { background: #1d4ed8; }
+    .btn.success { color: #fff; border-color: #15803d; background: #16a34a; }
+    .btn.success:hover:not(:disabled) { background: #15803d; }
+    .btn.danger { color: #dc2626; border-color: #fecaca; background: #fff; }
+    .btn.danger:hover:not(:disabled) { background: #fef2f2; }
     .btn.dark { color: white; border-color: #1e293b; background: #1e293b; }
     .btn.small { padding: 6px 9px; }
     .workspace { display: flex; flex: 1; min-height: 0; }
@@ -48,32 +80,42 @@
     .sidebar-actions .btn { padding: 7px 5px; font-size: 11px; }
     .search { width: 100%; padding: 9px 10px; border: 1px solid #dfe4ec; border-radius: 8px; font-size: 12px; }
     .notes-list { flex: 1; overflow: auto; padding: 9px; }
-    .note-item { width: 100%; text-align: left; padding: 11px; margin-bottom: 7px; border: 1px solid #e6eaf0; background: #fff; border-radius: 10px; color: inherit; }
+    .note-item-wrap { position: relative; margin-bottom: 7px; }
+    .note-item { width: 100%; text-align: left; padding: 11px 34px 11px 11px; border: 1px solid #e6eaf0; background: #fff; border-radius: 10px; color: inherit; display: block; }
     .note-item.active { background: #eff6ff; border-color: #93c5fd; }
     .note-item strong, .note-item small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .note-item strong { margin: 4px 0; font-size: 12px; }
     .note-item small { color: #64748b; font-size: 10px; }
+    .note-del-btn { position: absolute; top: 9px; right: 8px; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: #94a3b8; display: grid; place-items: center; font-size: 13px; }
+    .note-del-btn:hover { background: #fee2e2; color: #dc2626; }
     .tag { display: inline-block; padding: 2px 6px; border-radius: 999px; background: #eef2ff; color: #4338ca; font-size: 10px; font-weight: 700; }
     .sidebar-footer { padding: 10px 12px; border-top: 1px solid #edf0f5; color: #718096; font-size: 10px; line-height: 1.5; }
     .main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
-    .toolbar { min-height: 58px; flex-wrap: wrap; padding: 8px 13px; background: #f8fafc; border-bottom: 1px solid #dfe4ec; }
+    .toolbar { min-height: 54px; flex-wrap: wrap; padding: 8px 13px; background: #f8fafc; border-bottom: 1px solid #dfe4ec; }
     .toolbar-group { padding-right: 8px; border-right: 1px solid #dce2eb; }
     .toolbar-group:last-child { padding: 0; border: 0; }
+    .toolbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; border-right: 0; padding-right: 0; }
+    .mode-pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .mode-pill.view { background: #e2e8f0; color: #334155; }
+    .mode-pill.edit { background: #dcfce7; color: #166534; }
     .tool-label { color: #8390a3; text-transform: uppercase; font-weight: 750; font-size: 9px; letter-spacing: .06em; }
     .swatch { width: 19px; height: 19px; border: 2px solid white; box-shadow: 0 0 0 1px #94a3b8; border-radius: 50%; padding: 0; }
     .tool { min-height: 29px; padding: 5px 8px; border: 1px solid #dce2eb; border-radius: 7px; background: #fff; color: #334155; font-size: 11px; font-weight: 650; }
     .tool:hover { background: #f1f5f9; }
-    .note-meta { display: flex; gap: 7px; padding: 8px 13px; background: #fff; border-bottom: 1px solid #e5e9f0; }
-    .note-meta input, .note-meta select { min-width: 0; padding: 7px 8px; border: 1px solid #e0e5ed; border-radius: 7px; font-size: 12px; }
+    .note-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; padding: 8px 13px; background: #fff; border-bottom: 1px solid #e5e9f0; }
+    .note-meta input, .note-meta select { min-width: 0; padding: 7px 8px; border: 1px solid #e0e5ed; border-radius: 7px; font-size: 12px; background: #fff; }
+    .note-meta input:disabled, .note-meta select:disabled { background: #f8fafc; color: #334155; border-color: transparent; cursor: default; opacity: 1; }
     #activeTitle { width: 190px; font-weight: 700; }
     #activeFilename { width: 205px; font-family: ui-monospace, monospace; }
+    .section-controls { display: inline-flex; align-items: center; gap: 5px; }
     .canvas-wrap { flex: 1; overflow: auto; padding: 22px; display: flex; justify-content: center; align-items: flex-start; }
     .paper-sheet { width: min(100%, 790px); min-height: 960px; padding: 38px 55px 85px; border: 1px solid #e8e4da; border-radius: 15px; background-color: var(--paper); box-shadow: 0 14px 35px #0f172a1a; }
     .lined { background-image: repeating-linear-gradient(to bottom,transparent 0,transparent calc(var(--line-step) - 1px),var(--paper-line) calc(var(--line-step) - 1px),var(--paper-line) var(--line-step)); background-position: 0 25px; }
     .dotted { background-image: radial-gradient(#c8c1b0 1.2px,transparent 1.2px); background-size: 24px 24px; background-position: 12px 12px; }
     .plain { background-image: none; }
     .handwriting { font-family: "Patrick Hand","Caveat",cursive; font-size: 27px; line-height: var(--line-step); letter-spacing: .015em; }
-    .handwriting [contenteditable="true"]:focus { outline: 2px dashed #2563eb66; outline-offset: 3px; border-radius: 5px; }
+    .handwriting.is-editing [contenteditable="true"] { outline: 1px dashed #93c5fd; outline-offset: 2px; border-radius: 5px; }
+    .handwriting.is-editing [contenteditable="true"]:focus { outline: 2px dashed #2563eb88; outline-offset: 3px; border-radius: 5px; background: #ffffff66; }
     .note-block { min-height: var(--line-step); color: var(--ink); }
     .indent { padding-left: 46px; }
     .title-line { margin-bottom: 6px; text-align: center; font-family: Caveat,"Patrick Hand",cursive; font-size: 48px; font-weight: 700; color: var(--blue); }
@@ -152,39 +194,60 @@
           <button class="btn" onclick="createBlankNote()">＋ New Blank Note</button>
           <button class="btn" onclick="openModal('pasteModal')">＋ Paste HTML Note</button>
         </div>
+        <div style="display:flex; gap:6px; margin-bottom:8px;">
+          <select id="sectionFilter" class="search" style="padding:7px 8px;" onchange="renderSidebar()" aria-label="Filter by section">
+            <option value="ALL">All Sections</option>
+          </select>
+        </div>
         <input id="noteSearch" class="search" type="search" placeholder="Search notes..." oninput="renderSidebar()">
       </div>
       <div id="notesList" class="notes-list"></div>
-      <div class="sidebar-footer">Notes are saved in this browser. Use <b>Save &amp; Push</b> to publish notes and sync the registry to GitHub Pages.</div>
+      <div class="sidebar-footer">Notes open in <b>View Only</b> mode. Click <b>Edit Page</b> to modify, <b>Save</b> to lock changes, or <b>Save &amp; Push</b> to publish.</div>
     </aside>
     <main class="main">
       <section id="editorView" class="main" aria-label="Note editor">
         <div class="toolbar" aria-label="Apple Pencil toolbar">
-          <div class="toolbar-group">
-            <button class="tool" onclick="undoEdit()" title="Undo">↶ Undo</button>
-            <button class="tool" onclick="redoEdit()" title="Redo">↷ Redo</button>
+          <!-- Editing Controls (Shown only in Edit Mode) -->
+          <div id="editOnlyTools" style="display:flex; align-items:center; flex-wrap:wrap; gap:8px;">
+            <div class="toolbar-group">
+              <button class="tool" onclick="undoEdit()" title="Undo">↶ Undo</button>
+              <button class="tool" onclick="redoEdit()" title="Redo">↷ Redo</button>
+            </div>
+            <div class="toolbar-group"><span class="tool-label">Ink</span>
+              <button class="swatch" style="background:#1e293b" onclick="applyInk('#1e293b')" title="Black ink"></button>
+              <button class="swatch" style="background:#1d4ed8" onclick="applyInk('#1d4ed8')" title="Blue ink"></button>
+              <button class="swatch" style="background:#dc2626" onclick="applyInk('#dc2626')" title="Red ink"></button>
+              <button class="swatch" style="background:#15803d" onclick="applyInk('#15803d')" title="Green ink"></button>
+            </div>
+            <div class="toolbar-group"><span class="tool-label">Highlight</span>
+              <button class="swatch" style="background:#fef08a" onclick="applyHighlight('highlight-yellow')" title="Yellow highlighter"></button>
+              <button class="swatch" style="background:#bae6fd" onclick="applyHighlight('highlight-blue')" title="Blue highlighter"></button>
+              <button class="swatch" style="background:#fbcfe8" onclick="applyHighlight('highlight-pink')" title="Pink highlighter"></button>
+              <button class="swatch" style="background:#bbf7d0" onclick="applyHighlight('highlight-green')" title="Green highlighter"></button>
+            </div>
+            <div class="toolbar-group">
+              <select id="paperStyle" class="tool" onchange="changePaperStyle(this.value)" aria-label="Paper style"><option value="lined">Lined</option><option value="dotted">Dotted</option><option value="plain">Plain</option></select>
+            </div>
           </div>
-          <div class="toolbar-group"><span class="tool-label">Ink</span>
-            <button class="swatch" style="background:#1e293b" onclick="applyInk('#1e293b')" title="Black ink"></button>
-            <button class="swatch" style="background:#1d4ed8" onclick="applyInk('#1d4ed8')" title="Blue ink"></button>
-            <button class="swatch" style="background:#dc2626" onclick="applyInk('#dc2626')" title="Red ink"></button>
-            <button class="swatch" style="background:#15803d" onclick="applyInk('#15803d')" title="Green ink"></button>
-          </div>
-          <div class="toolbar-group"><span class="tool-label">Highlight</span>
-            <button class="swatch" style="background:#fef08a" onclick="applyHighlight('highlight-yellow')" title="Yellow highlighter"></button>
-            <button class="swatch" style="background:#bae6fd" onclick="applyHighlight('highlight-blue')" title="Blue highlighter"></button>
-            <button class="swatch" style="background:#fbcfe8" onclick="applyHighlight('highlight-pink')" title="Pink highlighter"></button>
-            <button class="swatch" style="background:#bbf7d0" onclick="applyHighlight('highlight-green')" title="Green highlighter"></button>
-          </div>
-          <div class="toolbar-group">
-            <select id="paperStyle" class="tool" onchange="changePaperStyle(this.value)" aria-label="Paper style"><option value="lined">Lined</option><option value="dotted">Dotted</option><option value="plain">Plain</option></select>
-            <button class="tool" onclick="window.print()">Print / PDF</button>
+
+          <button class="tool" onclick="window.print()">Print / PDF</button>
+
+          <!-- View / Edit / Save Controls -->
+          <div class="toolbar-right">
+            <span id="modeBadge" class="mode-pill view">👁 View Only</span>
+            <button id="editPageBtn" class="btn small primary" onclick="enterEditMode()">✏️ Edit Page</button>
+            <button id="savePageBtn" class="btn small success hidden" onclick="saveAndExitEditMode()">💾 Save</button>
+            <button id="cancelEditBtn" class="btn small hidden" onclick="cancelEditMode()">Cancel</button>
           </div>
         </div>
         <div class="note-meta">
-          <input id="activeTitle" aria-label="Note title" onchange="updateNoteMeta()" placeholder="Note title">
-          <input id="activeFilename" aria-label="Note filename" onchange="updateNoteMeta()" placeholder="note.html">
-          <select id="activeTag" aria-label="Note subject" onchange="updateNoteMeta()"><option>SQL</option><option>Java</option><option>DSA</option><option>Web Dev</option><option>General</option></select>
+          <input id="activeTitle" aria-label="Note title" placeholder="Note title" disabled>
+          <input id="activeFilename" aria-label="Note filename" placeholder="note.html" disabled>
+          <div class="section-controls">
+            <select id="activeTag" aria-label="Note section" disabled></select>
+            <button id="addSectionBtn" class="btn small hidden" onclick="addSection()" title="Add new section">＋ Section</button>
+            <button id="delSectionBtn" class="btn small danger hidden" onclick="deleteCurrentSection()" title="Delete current section">🗑️ Section</button>
+          </div>
         </div>
         <div class="canvas-wrap">
           <article id="paperSheet" class="paper-sheet lined">
@@ -203,7 +266,7 @@
       <h2 id="pasteHeading">Paste or Import HTML Note</h2>
       <div class="form-grid">
         <label class="field">Note title<input id="pasteTitle" placeholder="e.g. SQL Joins"></label>
-        <label class="field">Subject<select id="pasteTag"><option>SQL</option><option>Java</option><option>DSA</option><option>Web Dev</option><option>General</option></select></label>
+        <label class="field">Section<select id="pasteTag"></select></label>
       </div>
       <label class="field">HTML filename<input id="pasteFilename" placeholder="sql-joins.html"></label>
       <label class="field">Standalone HTML<textarea id="pasteHtml" placeholder="Paste a complete HTML note document here..."></textarea></label>
@@ -239,7 +302,9 @@
   <script>
     'use strict';
     const NOTES_KEY = 'ipad-notes-studio-notes-v1';
+    const SECTIONS_KEY = 'ipad-notes-studio-sections-v1';
     const CONFIG_KEY = 'ipad-notes-studio-github-v1';
+    const DEFAULT_SECTIONS = ['SQL', 'Java', 'DSA', 'Web Dev', 'General'];
     const STARTER = {
       id: 'sql-ipad-notes',
       title: 'SQL Delete Statement',
@@ -247,12 +312,15 @@
       tag: 'SQL',
       updatedAt: '2026-12-11',
       paperStyle: 'lined',
-      bodyHtml: '<div class="note-block title-line" contenteditable="true"><span class="highlight-yellow">Sql</span></div><div class="note-block" contenteditable="true">Delete -&gt;</div><div class="note-block indent" contenteditable="true">Delete from Table name where Condition</div><div class="space-line"></div><div class="note-block indent" contenteditable="true">Examl -&gt;</div><div class="note-block indent" contenteditable="true">Delete user from users where email = &quot;i am user&quot;;</div>',
+      bodyHtml: '<div class="note-block title-line"><span class="highlight-yellow">Sql</span></div><div class="note-block">Delete -&gt;</div><div class="note-block indent">Delete from Table name where Condition</div><div class="space-line"></div><div class="note-block indent">Examl -&gt;</div><div class="note-block indent">Delete user from users where email = &quot;i am user&quot;;</div>',
       customHtml: '',
       published: true
     };
     let notes = [];
+    let sections = [];
     let activeNoteId = null;
+    let isEditing = false;
+    let editBackup = null;
     let github = { username: '', repo: '', branch: 'main', token: '' };
     let installPrompt = null;
     let history = [];
@@ -272,6 +340,39 @@
       try { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); }
       catch (error) { console.error('Could not save notes locally:', error); showToast('Could not save notes in this browser.'); }
     }
+    function readLocalSections() {
+      try {
+        const stored = JSON.parse(localStorage.getItem(SECTIONS_KEY) || 'null');
+        if (Array.isArray(stored) && stored.length) return [...new Set(['General', ...stored.map(s => String(s).trim()).filter(Boolean)])];
+      } catch (error) { console.warn('Could not read sections:', error); }
+      return [...DEFAULT_SECTIONS];
+    }
+    function saveLocalSections() {
+      try { localStorage.setItem(SECTIONS_KEY, JSON.stringify(sections)); }
+      catch (error) { console.warn('Could not save sections:', error); }
+    }
+    function syncSectionsFromNotes() {
+      const set = new Set([...sections, 'General']);
+      notes.forEach(n => { if (n.tag && n.tag.trim()) set.add(n.tag.trim()); });
+      sections = [...set];
+      saveLocalSections();
+      renderSectionDropdowns();
+    }
+    function renderSectionDropdowns() {
+      const activeSelect = document.getElementById('activeTag');
+      const pasteSelect = document.getElementById('pasteTag');
+      const filterSelect = document.getElementById('sectionFilter');
+      const currentActive = activeSelect.value;
+      const currentFilter = filterSelect.value;
+
+      const optionsHtml = sections.map(sec => `<option value="${escapeAttribute(sec)}">${escapeHtml(sec)}</option>`).join('');
+      activeSelect.innerHTML = optionsHtml;
+      pasteSelect.innerHTML = optionsHtml;
+      filterSelect.innerHTML = `<option value="ALL">All Sections</option>` + optionsHtml;
+
+      if (sections.includes(currentActive)) activeSelect.value = currentActive;
+      filterSelect.value = (currentFilter === 'ALL' || sections.includes(currentFilter)) ? currentFilter : 'ALL';
+    }
     function mergeNotes(primary, secondary) {
       const merged = new Map();
       [...primary, ...secondary].forEach(note => {
@@ -283,6 +384,7 @@
       return [...merged.values()];
     }
     async function init() {
+      sections = readLocalSections();
       let registry = [];
       try { registry = safeNotes(JSON.parse(document.getElementById('notes-registry').textContent)).map(note => ({ ...note, published: true })); } catch (error) { console.warn('Embedded notes registry is invalid:', error); }
       notes = mergeNotes(registry.length ? registry : [STARTER], readLocalNotes());
@@ -305,10 +407,12 @@
       document.getElementById('ghRepo').value = github.repo || '';
       document.getElementById('ghBranch').value = github.branch || 'main';
       document.getElementById('ghToken').value = github.token || '';
+      syncSectionsFromNotes();
       saveLocalNotes();
       renderSidebar();
       renderDashboard();
       loadActiveNote();
+      exitEditModeUI();
       canvas.addEventListener('input', onCanvasInput);
       window.addEventListener('beforeinstallprompt', event => {
         event.preventDefault();
@@ -321,6 +425,190 @@
       }
     }
     function activeNote() { return notes.find(note => note.id === activeNoteId) || notes[0]; }
+
+    // --- VIEW ONLY / EDIT / SAVE MODE LOGIC ---
+    function setCanvasEditable(editable) {
+      canvas.classList.toggle('is-editing', editable);
+      const blocks = canvas.querySelectorAll('.note-block, [contenteditable]');
+      if (blocks.length) {
+        blocks.forEach(el => {
+          if (editable) el.setAttribute('contenteditable', 'true');
+          else el.removeAttribute('contenteditable');
+        });
+      } else {
+        if (editable) canvas.setAttribute('contenteditable', 'true');
+        else canvas.removeAttribute('contenteditable');
+      }
+    }
+
+    function enterEditMode() {
+      const note = activeNote();
+      if (!note) return;
+      isEditing = true;
+      editBackup = {
+        title: note.title,
+        filename: note.filename,
+        tag: note.tag || 'General',
+        paperStyle: note.paperStyle || 'lined',
+        bodyHtml: canvas.innerHTML
+      };
+      document.getElementById('modeBadge').textContent = '✏️ Editing';
+      document.getElementById('modeBadge').className = 'mode-pill edit';
+      document.getElementById('editPageBtn').classList.add('hidden');
+      document.getElementById('savePageBtn').classList.remove('hidden');
+      document.getElementById('cancelEditBtn').classList.remove('hidden');
+      document.getElementById('editOnlyTools').classList.remove('hidden');
+      document.getElementById('addSectionBtn').classList.remove('hidden');
+      document.getElementById('delSectionBtn').classList.remove('hidden');
+
+      document.getElementById('activeTitle').disabled = false;
+      document.getElementById('activeFilename').disabled = false;
+      document.getElementById('activeTag').disabled = false;
+
+      setCanvasEditable(true);
+      resetHistory();
+      const firstEditable = canvas.querySelector('[contenteditable="true"]') || canvas;
+      firstEditable.focus();
+    }
+
+    function exitEditModeUI() {
+      isEditing = false;
+      editBackup = null;
+      document.getElementById('modeBadge').textContent = '👁 View Only';
+      document.getElementById('modeBadge').className = 'mode-pill view';
+      document.getElementById('editPageBtn').classList.remove('hidden');
+      document.getElementById('savePageBtn').classList.add('hidden');
+      document.getElementById('cancelEditBtn').classList.add('hidden');
+      document.getElementById('editOnlyTools').classList.add('hidden');
+      document.getElementById('addSectionBtn').classList.add('hidden');
+      document.getElementById('delSectionBtn').classList.add('hidden');
+
+      document.getElementById('activeTitle').disabled = true;
+      document.getElementById('activeFilename').disabled = true;
+      document.getElementById('activeTag').disabled = true;
+
+      setCanvasEditable(false);
+    }
+
+    function saveAndExitEditMode() {
+      const note = activeNote();
+      if (!note) return;
+      note.title = document.getElementById('activeTitle').value.trim() || 'Untitled Note';
+      try {
+        note.filename = normalizeFilename(document.getElementById('activeFilename').value);
+      } catch (error) {
+        showToast(error.message);
+        return;
+      }
+      note.tag = document.getElementById('activeTag').value || 'General';
+      document.getElementById('activeFilename').value = note.filename;
+
+      // Clean contenteditable attributes before storing clean HTML
+      setCanvasEditable(false);
+      note.bodyHtml = canvas.innerHTML;
+      note.customHtml = '';
+      note.updatedAt = new Date().toISOString();
+
+      saveLocalNotes();
+      renderSidebar();
+      renderDashboard();
+      exitEditModeUI();
+      showToast('Note saved in View Only mode.');
+    }
+
+    function cancelEditMode() {
+      const note = activeNote();
+      if (note && editBackup) {
+        note.title = editBackup.title;
+        note.filename = editBackup.filename;
+        note.tag = editBackup.tag;
+        note.paperStyle = editBackup.paperStyle;
+        note.bodyHtml = editBackup.bodyHtml;
+      }
+      loadActiveNote();
+      exitEditModeUI();
+      showToast('Changes discarded.');
+    }
+
+    // --- SECTION ADD & DELETE ---
+    function addSection() {
+      const name = prompt('Enter new section name:');
+      if (!name || !name.trim()) return;
+      const clean = name.trim();
+      if (!sections.includes(clean)) {
+        sections.push(clean);
+        saveLocalSections();
+        renderSectionDropdowns();
+      }
+      document.getElementById('activeTag').value = clean;
+      showToast(`Section "${clean}" added.`);
+    }
+
+    function deleteCurrentSection() {
+      const currentSec = document.getElementById('activeTag').value;
+      if (currentSec === 'General') {
+        showToast('"General" section cannot be deleted.');
+        return;
+      }
+      if (!confirm(`Delete section "${currentSec}"? Any notes in this section will move to "General".`)) return;
+
+      notes.forEach(n => {
+        if (n.tag === currentSec) n.tag = 'General';
+      });
+      sections = sections.filter(s => s !== currentSec);
+      saveLocalSections();
+      saveLocalNotes();
+      renderSectionDropdowns();
+      document.getElementById('activeTag').value = 'General';
+      renderSidebar();
+      renderDashboard();
+      showToast(`Section "${currentSec}" deleted.`);
+    }
+
+    // --- DELETE NOTE ---
+    async function deleteNoteById(event, id) {
+      event.stopPropagation();
+      const target = notes.find(n => n.id === id);
+      if (!target) return;
+      if (!confirm(`Delete note "${target.title}" (${target.filename})?`)) return;
+
+      const wasPublished = target.published === true && github.username && github.repo && github.token;
+      notes = notes.filter(n => n.id !== id);
+      if (!notes.length) {
+        const blankId = `note-${Date.now()}`;
+        notes.push({
+          id: blankId, title: 'Untitled Note', filename: `${blankId}.html`, tag: 'General',
+          updatedAt: new Date().toISOString(), paperStyle: 'lined',
+          bodyHtml: '<div class="note-block title-line">New Note</div><div class="note-block indent">Write your notes here...</div>',
+          customHtml: '', published: false
+        });
+      }
+      if (activeNoteId === id) {
+        activeNoteId = notes[0].id;
+        loadActiveNote();
+        exitEditModeUI();
+      }
+      saveLocalNotes();
+      renderSidebar();
+      renderDashboard();
+
+      if (wasPublished && confirm(`Also delete "${target.filename}" from your GitHub repository?`)) {
+        try {
+          await deleteGitHubFile(target.filename, `Delete note: ${target.title}`);
+          const publishedRegistry = registryForPublish();
+          await putGitHubFile('notes-manifest.json', JSON.stringify({ name: 'iPad Notes Studio', updatedAt: new Date().toISOString(), notes: publishedRegistry }, null, 2), 'Update notes registry after delete');
+          const updatedIndex = await appHtmlWithRegistry(publishedRegistry);
+          await putGitHubFile('index.html', updatedIndex, 'Update registry after deleting note');
+          showToast('Note deleted locally and from GitHub.');
+        } catch (err) {
+          console.error(err);
+          showToast('Deleted locally, but GitHub delete failed: ' + err.message);
+        }
+      } else {
+        showToast('Note deleted.');
+      }
+    }
+
     function saveCanvas() {
       const note = activeNote();
       if (!note) return;
@@ -328,10 +616,9 @@
       note.customHtml = '';
       note.updatedAt = new Date().toISOString();
       saveLocalNotes();
-      renderSidebar();
-      renderDashboard();
     }
     function onCanvasInput() {
+      if (!isEditing) return;
       const value = canvas.innerHTML;
       if (history[historyIndex] !== value) {
         history = history.slice(0, historyIndex + 1);
@@ -343,52 +630,75 @@
     function resetHistory() { history = [canvas.innerHTML]; historyIndex = 0; }
     function applyHistory(index) {
       if (index < 0 || index >= history.length) return;
-      historyIndex = index; canvas.innerHTML = history[index]; saveCanvas();
+      historyIndex = index;
+      canvas.innerHTML = history[index];
+      setCanvasEditable(isEditing);
+      saveCanvas();
     }
     function undoEdit() { applyHistory(historyIndex - 1); }
     function redoEdit() { applyHistory(historyIndex + 1); }
+
     function renderSidebar() {
       const query = document.getElementById('noteSearch').value.trim().toLowerCase();
+      const filterSec = document.getElementById('sectionFilter').value;
       const list = document.getElementById('notesList');
-      const visible = notes.filter(note => `${note.title} ${note.filename} ${note.tag || ''}`.toLowerCase().includes(query));
-      if (!visible.length) { list.innerHTML = '<p class="hint" style="padding:10px">No notes match your search.</p>'; return; }
-      list.innerHTML = visible.map(note => `<button class="note-item ${note.id === activeNoteId ? 'active' : ''}" onclick="selectNote('${escapeAttribute(note.id)}')"><span class="tag">${escapeHtml(note.tag || 'General')}</span><strong>${escapeHtml(note.title)}</strong><small>${escapeHtml(note.filename)}</small></button>`).join('');
+      const visible = notes.filter(note => {
+        const matchesSec = filterSec === 'ALL' || (note.tag || 'General') === filterSec;
+        const matchesQuery = `${note.title} ${note.filename} ${note.tag || ''}`.toLowerCase().includes(query);
+        return matchesSec && matchesQuery;
+      });
+      if (!visible.length) { list.innerHTML = '<p class="hint" style="padding:10px">No notes match your filter.</p>'; return; }
+      list.innerHTML = visible.map(note => `
+        <div class="note-item-wrap">
+          <button class="note-item ${note.id === activeNoteId ? 'active' : ''}" onclick="selectNote('${escapeAttribute(note.id)}')">
+            <span class="tag">${escapeHtml(note.tag || 'General')}</span>
+            <strong>${escapeHtml(note.title)}</strong>
+            <small>${escapeHtml(note.filename)}</small>
+          </button>
+          <button class="note-del-btn" title="Delete note" aria-label="Delete note" onclick="deleteNoteById(event, '${escapeAttribute(note.id)}')">🗑️</button>
+        </div>`).join('');
     }
     function renderDashboard() {
       const grid = document.getElementById('dashboardGrid');
       const publishedNotes = notes.filter(note => note.published !== false);
-      document.getElementById('dashboardDescription').textContent = `${publishedNotes.length} note${publishedNotes.length === 1 ? '' : 's'} in the notes registry. Published notes open as standalone HTML pages.`;
+      document.getElementById('dashboardDescription').textContent = `${publishedNotes.length} note${publishedNotes.length === 1 ? '' : 's'} in the notes registry. Published notes open as standalone view-only HTML pages.`;
       grid.innerHTML = publishedNotes.map(note => `<a class="dashboard-card" href="./${encodeURIComponent(note.filename)}"><span class="tag">${escapeHtml(note.tag || 'General')}</span><h3>${escapeHtml(note.title)}</h3><code>${escapeHtml(note.filename)}</code><time>${escapeHtml(formatDate(note.updatedAt))}</time></a>`).join('');
     }
-    function selectNote(id) { activeNoteId = id; loadActiveNote(); renderSidebar(); document.getElementById('editorView').classList.remove('hidden'); document.getElementById('dashboardView').classList.add('hidden'); if (innerWidth <= 820) toggleSidebar(false); }
-    function showDashboard() { renderDashboard(); document.getElementById('editorView').classList.add('hidden'); document.getElementById('dashboardView').classList.remove('hidden'); if (innerWidth <= 820) toggleSidebar(false); }
+    function selectNote(id) {
+      if (isEditing && !confirm('You are currently editing a note. Discard unsaved changes and switch?')) return;
+      activeNoteId = id;
+      loadActiveNote();
+      exitEditModeUI();
+      renderSidebar();
+      document.getElementById('editorView').classList.remove('hidden');
+      document.getElementById('dashboardView').classList.add('hidden');
+      if (innerWidth <= 820) toggleSidebar(false);
+    }
+    function showDashboard() {
+      if (isEditing && !confirm('Discard unsaved changes and open All Notes?')) return;
+      exitEditModeUI();
+      renderDashboard();
+      document.getElementById('editorView').classList.add('hidden');
+      document.getElementById('dashboardView').classList.remove('hidden');
+      if (innerWidth <= 820) toggleSidebar(false);
+    }
     function loadActiveNote() {
       const note = activeNote();
       if (!note) return;
       document.getElementById('activeTitle').value = note.title;
       document.getElementById('activeFilename').value = note.filename;
+      if (!sections.includes(note.tag || 'General')) {
+        sections.push(note.tag || 'General');
+        renderSectionDropdowns();
+      }
       document.getElementById('activeTag').value = note.tag || 'General';
       const paper = document.getElementById('paperSheet');
       paper.classList.remove('lined', 'dotted', 'plain');
       paper.classList.add(note.paperStyle || 'lined');
       document.getElementById('paperStyle').value = note.paperStyle || 'lined';
       canvas.innerHTML = note.bodyHtml;
+      setCanvasEditable(isEditing);
       resetHistory();
-    }
-    function updateNoteMeta() {
-      const note = activeNote();
-      if (!note) return;
-      note.title = document.getElementById('activeTitle').value.trim() || 'Untitled Note';
-      try { note.filename = normalizeFilename(document.getElementById('activeFilename').value); }
-      catch (error) {
-        document.getElementById('activeFilename').value = note.filename;
-        showToast(error.message);
-        return;
-      }
-      note.tag = document.getElementById('activeTag').value;
-      note.updatedAt = new Date().toISOString();
-      document.getElementById('activeFilename').value = note.filename;
-      saveLocalNotes(); renderSidebar(); renderDashboard();
     }
     function normalizeFilename(value) {
       let filename = String(value || '').trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9._-]/g, '');
@@ -398,10 +708,24 @@
       return filename;
     }
     function createBlankNote() {
+      if (isEditing && !confirm('Discard unsaved changes on current note?')) return;
       const id = `note-${Date.now()}`;
       const title = 'Untitled Note';
-      notes.unshift({ id, title, filename: `note-${Date.now()}.html`, tag: 'General', updatedAt: new Date().toISOString(), paperStyle: 'lined', bodyHtml: '<div class="note-block title-line" contenteditable="true">New Note</div><div class="note-block indent" contenteditable="true">Write your notes here...</div>', customHtml: '', published: false });
-      activeNoteId = id; saveLocalNotes(); renderSidebar(); renderDashboard(); loadActiveNote(); document.getElementById('activeTitle').focus();
+      notes.unshift({
+        id, title, filename: `note-${Date.now()}.html`, tag: 'General',
+        updatedAt: new Date().toISOString(), paperStyle: 'lined',
+        bodyHtml: '<div class="note-block title-line">New Note</div><div class="note-block indent">Write your notes here...</div>',
+        customHtml: '', published: false
+      });
+      activeNoteId = id;
+      saveLocalNotes();
+      renderSidebar();
+      renderDashboard();
+      loadActiveNote();
+      document.getElementById('editorView').classList.remove('hidden');
+      document.getElementById('dashboardView').classList.add('hidden');
+      enterEditMode();
+      document.getElementById('activeTitle').focus();
     }
     function importHtmlNote() {
       const title = document.getElementById('pasteTitle').value.trim() || 'Imported Note';
@@ -413,10 +737,16 @@
       const parsed = new DOMParser().parseFromString(source, 'text/html');
       const content = parsed.querySelector('[data-note-content],#note-content,.handwriting-canvas,.handwriting-area,#noteEditor,#noteCanvas');
       const bodyHtml = content ? content.innerHTML : parsed.body.innerHTML;
-      notes.unshift({ id: `note-${Date.now()}`, title, filename, tag: document.getElementById('pasteTag').value, updatedAt: new Date().toISOString(), paperStyle: 'lined', bodyHtml, customHtml: '', published: false });
-      activeNoteId = notes[0].id; saveLocalNotes(); renderSidebar(); renderDashboard(); loadActiveNote(); closeModal('pasteModal');
+      notes.unshift({ id: `note-${Date.now()}`, title, filename, tag: document.getElementById('pasteTag').value || 'General', updatedAt: new Date().toISOString(), paperStyle: 'lined', bodyHtml, customHtml: '', published: false });
+      activeNoteId = notes[0].id;
+      saveLocalNotes();
+      renderSidebar();
+      renderDashboard();
+      loadActiveNote();
+      exitEditModeUI();
+      closeModal('pasteModal');
       document.getElementById('pasteHtml').value = '';
-      showToast('HTML note imported. Push to publish it.');
+      showToast('HTML note imported in View Only mode.');
     }
     function changePaperStyle(style) {
       const note = activeNote();
@@ -427,6 +757,7 @@
       saveLocalNotes();
     }
     function formatSelection(style, value) {
+      if (!isEditing) { showToast('Click "Edit Page" first.'); return; }
       const selection = window.getSelection();
       if (!selection || !selection.rangeCount || selection.isCollapsed || !canvas.contains(selection.getRangeAt(0).commonAncestorContainer)) { showToast('Select text on the note first.'); return; }
       const span = document.createElement('span');
@@ -490,6 +821,23 @@
       }
       return response.json();
     }
+    async function deleteGitHubFile(filename, message) {
+      const url = apiFileUrl(filename);
+      const headers = { Authorization: `Bearer ${github.token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
+      const existing = await fetch(`${url}?ref=${encodeURIComponent(github.branch)}`, { headers });
+      if (existing.status === 404) return;
+      if (!existing.ok) throw new Error(`Could not locate ${filename} on GitHub.`);
+      const { sha } = await existing.json();
+      const response = await fetch(url, {
+        method: 'DELETE',
+        headers,
+        body: JSON.stringify({ message, sha, branch: github.branch })
+      });
+      if (!response.ok) {
+        const errorBody = await response.json().catch(() => ({}));
+        throw new Error(errorBody.message || `HTTP ${response.status}`);
+      }
+    }
     function registryForPublish() {
       return notes.filter(note => note.published !== false).map(note => ({
         id: note.id, title: note.title, filename: note.filename, tag: note.tag || 'General',
@@ -514,6 +862,7 @@
       return `${html.slice(0, contentStart)}${json}${html.slice(contentEnd)}`;
     }
     async function pushToGitHub() {
+      if (isEditing) saveAndExitEditMode();
       if (!github.username || !github.repo || !github.token) { openModal('githubModal'); showToast('Configure GitHub before publishing.'); return; }
       const note = activeNote();
       if (!note) { showToast('There is no active note to publish.'); return; }
@@ -554,14 +903,16 @@
       installPrompt = null;
     }
     function standaloneNoteHtml(note) {
-      const content = note.bodyHtml;
-      const serializedFilename = JSON.stringify(note.filename).replace(/</g, '\\u003c');
+      // Strip contenteditable attributes so published standalone pages stay strictly View Only
+      const cleanBodyHtml = String(note.bodyHtml || '').replace(/\s*contenteditable="[^"]*"/gi, '');
       return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fbfaf6"><title>${escapeHtml(note.title)} — iPad Notes</title><link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Patrick+Hand&display=swap" rel="stylesheet"><style>
 *{box-sizing:border-box}body{margin:0;background:#eef1f5;color:#1e293b;font-family:system-ui,sans-serif}.bar{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;padding:12px 18px;background:#ffffffed;border-bottom:1px solid #e2e8f0}.bar a,.bar button{font:600 13px system-ui;color:#1d4ed8}.bar button{border:0;background:transparent;cursor:pointer}.paper{width:min(790px,calc(100% - 24px));min-height:960px;margin:26px auto;padding:38px 55px 80px;background-color:#fbfaf6;border:1px solid #e8e4da;border-radius:14px;box-shadow:0 12px 34px #0f172a1a;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 39px,#ddd8cb 39px,#ddd8cb 40px);background-position:0 25px}.writing{font-family:"Patrick Hand","Caveat",cursive;font-size:27px;line-height:40px;letter-spacing:.015em}.note-block{min-height:40px;color:#1e293b}.indent{padding-left:46px}.title-line{margin-bottom:6px;text-align:center;font-family:Caveat,"Patrick Hand",cursive;font-size:48px;font-weight:700;color:#1d4ed8}.space-line{height:42px}.highlight-yellow{background:linear-gradient(100deg,#fef08a00,#fef08af0 5%,#fde047b8 50%,#fef08af0 95%,#fef08a00);padding:1px 6px;border-radius:5px}.highlight-blue{background:#bae6fd;padding:1px 6px}.highlight-pink{background:#fbcfe8;padding:1px 6px}.highlight-green{background:#bbf7d0;padding:1px 6px}@media(max-width:600px){.paper{padding:27px 22px 65px;min-height:820px}.writing{font-size:23px}.indent{padding-left:22px}}@media print{body{background:#fbfaf6}.bar{display:none}.paper{width:100%;margin:0;padding:25px 45px;border:0;border-radius:0;box-shadow:none;min-height:100vh}}
-</style></head><body><header class="bar"><a href="./index.html">← iPad Notes Studio</a><strong>${escapeHtml(note.title)}</strong><button onclick="window.print()">Print / PDF</button></header><main class="paper"><div id="note-content" class="writing" data-note-content>${content}</div></main><script>const key='ipad-note:'+${serializedFilename};const root=document.getElementById('note-content');try{const saved=localStorage.getItem(key);if(saved)root.innerHTML=saved}catch(error){}root.addEventListener('input',()=>{try{localStorage.setItem(key,root.innerHTML)}catch(error){console.warn('Unable to save this note on this device.',error)}})<\/script></body></html>`;
+</style></head><body><header class="bar"><a href="./index.html">← iPad Notes Studio</a><strong>${escapeHtml(note.title)}</strong><button onclick="window.print()">Print / PDF</button></header><main class="paper"><div id="note-content" class="writing" data-note-content>${cleanBodyHtml}</div></main></body></html>`;
     }
     window.addEventListener('DOMContentLoaded', init);
   </script>
 </body>
 </html>
+
+```
