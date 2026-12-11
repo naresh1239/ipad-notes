@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>iPad Notes Studio &amp; GitHub Auto-Linker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Patrick+Hand&display=swap" rel="stylesheet" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <style>
+    :root { --paper-cream: #F9F5EA; --paper-line: #DDD8CB; --line-step: 40px; }
+    body { font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; background: #F1F5F9; color: #0F172A; }
+    .font-patrick, .handwriting-canvas { font-family: 'Patrick Hand', cursive; }
+    .font-caveat { font-family: Caveat, cursive; }
+    .note-sheet { background: var(--paper-cream); box-shadow: 0 16px 36px -10px #0f172a29, 0 4px 10px -2px #0f172a0f; border: 1px solid #E5DFD0; }
+    .paper-lined { background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--line-step) - 1px), var(--paper-line) calc(var(--line-step) - 1px), var(--paper-line) var(--line-step)); background-position: 0 24px; }
+    .paper-dotted { background-image: radial-gradient(#C8C1B0 1.3px, transparent 1.3px); background-size: 24px 24px; background-position: 12px 12px; }
+    .paper-plain { background-image: none; }
+    .handwriting-canvas { line-height: var(--line-step); letter-spacing: .015em; }
+    .handwriting-canvas [contenteditable="true"]:focus { outline: 2px dashed #2563eb66; outline-offset: 4px; border-radius: 6px; background: #ffffff59; }
+    .hl-yellow { background: linear-gradient(102deg,#fef08a00 0%,#fef08af0 4%,#fde047b8 50%,#fef08af0 96%,#fef08a00 100%); padding: 1px 6px; margin: 0 -2px; border-radius: 6px 3px 7px 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+    .hl-blue { background: #bae6fddd; padding: 1px 6px; margin: 0 -2px; border-radius: 6px 3px 7px 4px; }
+    .hl-pink { background: #fbcfe8e0; padding: 1px 6px; margin: 0 -2px; border-radius: 6px 3px 7px 4px; }
+    .hl-green { background: #bbf7d0e0; padding: 1px 6px; margin: 0 -2px; border-radius: 6px 3px 7px 4px; }
+    .hand-underline { text-decoration: underline; text-decoration-thickness: 2.5px; text-underline-offset: 4px; }
+    .swatch-btn { width: 22px; height: 22px; border-radius: 9999px; border: 2px solid white; box-shadow: 0 0 0 1px #0f172a33; cursor: pointer; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+  <header class="bg-white border-b border-slate-200 px-3 sm:px-5 h-14 flex items-center justify-between shrink-0 z-30">
+    <div class="flex items-center gap-2.5">
+      <button onclick="toggleMobileSidebar()" class="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100" title="Toggle Notes Sidebar"><i data-lucide="menu" class="w-5 h-5"></i></button>
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white"><i data-lucide="notebook-pen" class="w-4 h-4"></i></div>
+      <div><h1 class="text-sm sm:text-base font-bold text-slate-900">iPad Notes Studio <span class="hidden sm:inline-flex px-2 py-0.5 rounded-full text-[11px] bg-blue-50 text-blue-700 border border-blue-200">GitHub Auto-Linker</span></h1><p class="text-[11px] text-slate-500 hidden sm:block">Create/Paste HTML Notes → Auto-Link to index.html → 1-Click GitHub Push</p></div>
+    </div>
+    <nav class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/70">
+      <button id="tab-editor" onclick="switchWorkspaceTab('editor')" class="tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-blue-700">✎ Note Studio</button>
+      <button id="tab-index" onclick="switchWorkspaceTab('index')" class="tab px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600">Main index.html <span id="noteCountBadge" class="px-1.5 rounded-full bg-slate-200">1</span></button>
+      <button id="tab-github" onclick="switchWorkspaceTab('github')" class="tab px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600">GitHub Setup <span id="ghStatusDot" class="inline-block w-2 h-2 rounded-full bg-amber-400"></span></button>
+    </nav>
+    <div class="flex items-center gap-2">
+      <button onclick="openShareModal()" class="p-2 sm:px-3 sm:py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700">↗ <span class="hidden md:inline">Share</span></button>
+      <button id="btnPushGitHub" onclick="pushAllToGitHub()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-blue-600 to-indigo-600 text-white">☁ Save &amp; Push to GitHub</button>
+    </div>
+  </header>
+  <div class="flex-1 flex overflow-hidden relative">
+    <div id="sidebarBackdrop" onclick="toggleMobileSidebar()" class="fixed inset-0 bg-slate-900/40 z-20 hidden lg:hidden"></div>
+    <aside id="notesSidebar" class="fixed lg:static inset-y-0 left-0 w-72 sm:w-80 bg-white border-r border-slate-200 flex flex-col z-30 -translate-x-full lg:translate-x-0 transition-transform">
+      <div class="p-3.5 border-b border-slate-100 space-y-2.5">
+        <div class="flex items-center justify-between"><span class="text-xs font-bold uppercase tracking-wider text-slate-400">My iPad Notes</span><button onclick="openNewNoteModal()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white">＋ New Note</button></div>
+        <input id="sidebarSearch" type="text" oninput="renderSidebar()" placeholder="Search notes or filename..." class="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg" />
+        <div id="subjectFilterBar" class="flex items-center gap-1 overflow-x-auto"></div>
+      </div>
+      <div id="notesListContainer" class="flex-1 overflow-y-auto p-2.5 space-y-2"></div>
+      <div class="p-3 border-t border-slate-200 bg-slate-50/80"><button onclick="downloadFullRepoZip()" class="w-full py-2 px-3 rounded-xl text-xs font-semibold bg-white text-slate-700 border border-slate-200">▣ Download Full Repo ZIP</button></div>
+    </aside>
+    <main class="flex-1 flex flex-col overflow-hidden bg-[#ECEFF4]">
+      <section id="view-editor" class="flex-1 flex flex-col overflow-hidden">
+        <div class="bg-slate-50 border-b border-slate-200 px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="activeNoteTitle" onchange="updateActiveNoteMeta()" placeholder="Note Title" class="text-sm font-bold bg-white border border-slate-200 rounded-lg px-2.5 py-1 w-36 sm:w-44" />
+            <input id="activeNoteFilename" onchange="updateActiveNoteMeta()" class="font-mono text-xs bg-white border border-slate-200 rounded-lg px-2 py-1 w-32 sm:w-40" />
+            <select id="activeNoteTag" onchange="updateActiveNoteMeta()" class="text-xs bg-white border border-slate-200 rounded-lg px-2 py-1"><option>SQL</option><option>Java</option><option>DSA</option><option>Web Dev</option><option>General</option></select>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="flex bg-slate-200 p-0.5 rounded-lg text-xs"><button id="mode-canvas" onclick="setEditorMode('canvas')" class="px-2.5 py-1 rounded-md bg-white">iPad Canvas</button><button id="mode-raw" onclick="setEditorMode('raw')" class="px-2.5 py-1">Raw HTML</button></div>
+            <div id="pencilToolbar" class="flex items-center gap-1.5 bg-white border border-slate-200 px-2.5 py-1 rounded-lg">
+              <span class="text-[10px] font-bold text-slate-400">Pen</span>
+              <button class="swatch-btn" style="background:#1D4ED8" onclick="applyPenColor('#1D4ED8')" title="Blue Ink"></button><button class="swatch-btn" style="background:#1E293B" onclick="applyPenColor('#1E293B')" title="Black Ink"></button><button class="swatch-btn" style="background:#DC2626" onclick="applyPenColor('#DC2626')" title="Red Ink"></button><button class="swatch-btn" style="background:#15803D" onclick="applyPenColor('#15803D')" title="Green Ink"></button>
+              <span class="border-l pl-1 text-[10px] font-bold text-slate-400">Hi</span>
+              <button class="swatch-btn" style="background:#FEF08A" onclick="applyHighlight('hl-yellow')" title="Yellow Highlight"></button><button class="swatch-btn" style="background:#BAE6FD" onclick="applyHighlight('hl-blue')" title="Blue Highlight"></button><button class="swatch-btn" style="background:#FBCFE8" onclick="applyHighlight('hl-pink')" title="Pink Highlight"></button><button class="swatch-btn" style="background:#BBF7D0" onclick="applyHighlight('hl-green')" title="Green Highlight"></button>
+              <button onclick="clearSelectionHighlight()" class="text-[11px] px-1.5 py-0.5 rounded bg-slate-100">Clear</button><button onclick="cyclePaperStyle()" class="text-xs text-slate-700">▦ <span id="paperStyleLabel">Lined</span></button><button onclick="addCanvasLine()" class="text-xs font-semibold text-blue-600">+ Line</button>
+            </div>
+          </div>
+        </div>
+        <div id="canvasContainer" class="flex-1 overflow-y-auto p-3 sm:p-8 flex justify-center items-start"><article id="noteSheet" class="note-sheet paper-lined w-full max-w-[780px] min-h-[960px] rounded-2xl px-6 sm:px-14 pt-6 pb-20"><div id="noteEditorCanvas" class="handwriting-canvas" spellcheck="false"></div></article></div>
+        <div id="rawHtmlContainer" class="hidden flex-1 flex-col p-4 sm:p-6 overflow-hidden"><div class="bg-slate-900 rounded-2xl flex-1 flex flex-col overflow-hidden"><div class="px-4 py-2.5 bg-slate-800 flex items-center justify-between"><span class="text-xs font-mono text-slate-300">Complete Standalone HTML Code</span><div class="flex gap-2"><button onclick="copyRawHtml()" class="px-2.5 py-1 rounded-lg text-xs bg-slate-700 text-white">Copy HTML</button><button onclick="applyRawHtmlChanges()" class="px-3 py-1 rounded-lg text-xs bg-emerald-600 text-white">Apply &amp; Sync Canvas</button></div></div><textarea id="rawHtmlTextarea" spellcheck="false" class="flex-1 bg-slate-900 text-emerald-300 font-mono text-xs p-4 resize-none" placeholder="Paste your complete HTML note code here..."></textarea></div></div>
+      </section>
+      <section id="view-index" class="hidden flex-1 flex flex-col overflow-hidden">
+        <div class="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-2"><div><h2 class="text-sm font-bold">Auto-Linked Main Portal (index.html) <span class="text-emerald-700">Auto-Synced</span></h2><p class="text-xs text-slate-500">Every note you add or edit automatically links into this homepage.</p></div><div class="flex gap-2"><button onclick="copyGeneratedIndexHtml()" class="px-3 py-1.5 rounded-lg text-xs bg-slate-100">Copy index.html Code</button><button onclick="downloadSingleFile('index.html',generateMainIndexHTML())" class="px-3 py-1.5 rounded-lg text-xs bg-blue-50 text-blue-700">Download index.html</button></div></div>
+        <div class="flex-1 p-3 sm:p-6 overflow-hidden"><div class="bg-white rounded-2xl shadow border flex-1 h-full flex flex-col overflow-hidden"><div class="bg-slate-100 px-4 py-2 border-b text-xs font-mono text-slate-500"><span id="previewUrlBar"></span></div><iframe id="indexPreviewFrame" title="Generated index.html preview" class="w-full flex-1 border-0"></iframe></div></div>
+      </section>
+      <section id="view-github" class="hidden flex-1 overflow-y-auto p-4 sm:p-8">
+        <div class="max-w-2xl mx-auto space-y-6"><div class="bg-white rounded-2xl shadow-sm border p-5 sm:p-7 space-y-5">
+          <div class="flex items-start justify-between"><div><h2 class="text-lg font-bold">GitHub Auto-Push Configuration</h2><p class="text-sm text-slate-500 mt-1">Configure your repository once. Save &amp; Push publishes your note HTML and updates index.html using the GitHub REST API.</p></div><span id="ghBadgeStatus" class="px-2.5 py-1 rounded-full text-xs bg-amber-50 text-amber-700">Not Configured</span></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><label class="text-xs font-semibold">GitHub Username *<input id="ghOwner" class="block w-full mt-1 px-3 py-2 text-sm border rounded-xl" placeholder="e.g. username" /></label><label class="text-xs font-semibold">Repository Name *<input id="ghRepo" class="block w-full mt-1 px-3 py-2 text-sm border rounded-xl" placeholder="e.g. ipad-notes" /></label><label class="text-xs font-semibold">Branch Name<input id="ghBranch" value="main" class="block w-full mt-1 px-3 py-2 text-sm border rounded-xl" /></label><label class="text-xs font-semibold">Folder Path (Optional)<input id="ghFolder" class="block w-full mt-1 px-3 py-2 text-sm border rounded-xl" placeholder="Leave empty for root" /></label></div>
+          <label class="block text-xs font-semibold">GitHub Personal Access Token (Classic or Fine-Grained with repo / Contents: Read &amp; Write) *<input id="ghToken" type="password" class="block w-full mt-1 px-3 py-2 font-mono text-sm border rounded-xl" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" /><span class="font-normal text-slate-400">Stored locally in your browser's localStorage. Sent only to api.github.com.</span></label>
+          <div class="flex items-center justify-between pt-2 border-t"><label class="flex items-center gap-2 text-sm"><input id="ghPagesEnabled" type="checkbox" checked />Generate GitHub Pages Live Share URLs</label><button onclick="saveGitHubConfig()" class="px-5 py-2.5 rounded-xl text-sm bg-slate-900 text-white">Save Settings</button></div>
+        </div><div id="pushLogCard" class="hidden bg-white rounded-2xl border p-5 space-y-3"><h3 class="text-sm font-bold">Latest GitHub Sync Log</h3><div id="pushLogContent" class="text-xs font-mono bg-slate-50 p-3 rounded-xl"></div></div></div>
+      </section>
+    </main>
+  </div>
+  <div id="newNoteModal" class="fixed inset-0 bg-slate-900/50 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden"><div class="px-5 py-4 border-b flex items-center justify-between"><h3 class="font-bold">Create or Import iPad HTML Note</h3><button onclick="closeNewNoteModal()">✕</button></div><div class="p-5 space-y-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><label class="text-xs font-semibold">Note Title *<input id="newNoteTitle" oninput="autoFillFilename()" class="block w-full mt-1 px-3 py-2 border rounded-xl" placeholder="e.g. SQL Joins & Keys" /></label><label class="text-xs font-semibold">Subject Tag<select id="newNoteTag" class="block w-full mt-1 px-3 py-2 border rounded-xl bg-white"><option>SQL</option><option>Java</option><option>DSA</option><option>Web Dev</option><option>General</option></select></label></div>
+      <label class="block text-xs font-semibold">HTML Filename *<input id="newNoteFilename" class="block w-full mt-1 px-3 py-2 font-mono border rounded-xl" placeholder="sql-joins-keys.html" /></label>
+      <label class="block text-xs font-semibold">Paste HTML Code (Optional — leave empty for a fresh lined page)<textarea id="newNoteHtmlInput" rows="5" class="block w-full mt-1 px-3 py-2 text-xs font-mono border rounded-xl" placeholder="<!DOCTYPE html>..."></textarea></label>
+    </div><div class="px-5 py-3.5 bg-slate-50 border-t flex justify-end gap-2"><button onclick="closeNewNoteModal()" class="px-4 py-2 text-xs">Cancel</button><button onclick="createNewNote()" class="px-4 py-2 rounded-xl text-xs bg-blue-600 text-white">Create &amp; Auto-Link</button></div></div>
+  </div>
+  <div id="shareModal" class="fixed inset-0 bg-slate-900/50 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"><div class="px-5 py-4 border-b flex justify-between"><h3 class="font-bold">↗ Share Live Notes</h3><button onclick="closeShareModal()">✕</button></div><div class="p-5 space-y-4">
+      <label class="block text-xs font-semibold">Current Note Share URL<div class="flex gap-1.5 mt-1"><input id="shareNoteUrlInput" readonly class="min-w-0 flex-1 px-3 py-2 text-xs font-mono bg-slate-50 border rounded-xl" /><button onclick="copyInputUrl('shareNoteUrlInput')" class="px-3 rounded-xl text-xs bg-blue-600 text-white">Copy</button></div></label>
+      <label class="block text-xs font-semibold">Main Index Portal URL (All Notes)<div class="flex gap-1.5 mt-1"><input id="shareIndexUrlInput" readonly class="min-w-0 flex-1 px-3 py-2 text-xs font-mono bg-slate-50 border rounded-xl" /><button onclick="copyInputUrl('shareIndexUrlInput')" class="px-3 rounded-xl text-xs bg-slate-800 text-white">Copy</button></div></label>
+      <div class="flex gap-2"><button onclick="shareViaWhatsApp()" class="flex-1 py-2.5 rounded-xl text-xs bg-emerald-600 text-white">WhatsApp Share</button><button onclick="nativeShareNote()" class="flex-1 py-2.5 rounded-xl text-xs bg-slate-100">System Share</button></div>
+    </div></div>
+  </div>
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-900/95 text-white text-xs px-4 py-2.5 rounded-full opacity-0 pointer-events-none transition-opacity z-50"></div>
+  <script>
+    const NOTES_STORAGE_KEY = 'ipad_studio_notes_v1';
+    const GH_CONFIG_STORAGE_KEY = 'ipad_studio_gh_config_v1';
+    const DEFAULT_SQL_BODY_HTML = `<div class="text-center mb-2"><div contenteditable="true" class="note-line inline-block text-4xl sm:text-[42px] font-bold" style="color:#1D4ED8"><span class="hl-yellow">Sql</span></div></div><div><div contenteditable="true" class="note-line text-2xl sm:text-[29px]" style="color:#1E293B">Delete -&gt;</div></div><div class="pl-7 sm:pl-20"><div contenteditable="true" class="note-line text-2xl sm:text-[29px]" style="color:#1E293B"><span class="hl-yellow">Delete from</span> &nbsp;&nbsp;Table name &nbsp;&nbsp;where</div><div contenteditable="true" class="note-line text-2xl sm:text-[29px]" style="color:#1E293B">Condition</div></div><div class="h-[40px]"></div><div class="pl-7 sm:pl-20"><div contenteditable="true" class="note-line inline-block text-2xl sm:text-[29px]" style="color:#1E293B"><span class="hl-yellow hand-underline">Examl</span> -&gt;</div></div><div class="h-[40px]"></div><div class="pl-7 sm:pl-20"><div contenteditable="true" class="note-line text-2xl sm:text-[29px]" style="color:#1D4ED8"><span class="hl-yellow">Delete</span> &nbsp;user from &nbsp;users &nbsp;where &nbsp;email =</div><div contenteditable="true" class="note-line text-2xl sm:text-[29px]" style="color:#1D4ED8"><span class="hl-yellow">"i am user";</span></div></div>`;
+    let notes = [], activeNoteId = null, selectedSubjectFilter = 'All', editorMode = 'canvas', lastFocusedLine = null;
+    let ghConfig = { owner: '', repo: '', branch: 'main', folder: '', token: '', ghPagesEnabled: true };
+
+    function buildStandaloneNoteHTML(note) {
+      if (note.customFullHtml && note.customFullHtml.trim()) return note.customFullHtml;
+      const paperClass = note.paperStyle || 'paper-lined';
+      return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${escapeHtml(note.title)} — iPad Notes</title><script src="https://cdn.tailwindcss.com"><\/script><link href="https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap" rel="stylesheet"><style>
+    :root{--paper-cream:#F9F5EA;--paper-line:#DDD8CB;--line-step:40px}body{margin:0;background:#E5E7EB;font-family:-apple-system,BlinkMacSystemFont,sans-serif}.note-sheet{background:var(--paper-cream);box-shadow:0 16px 36px -10px #0f172a2e;border:1px solid #E5DFD0}.paper-lined{background-image:repeating-linear-gradient(to bottom,transparent 0,transparent calc(var(--line-step) - 1px),var(--paper-line) calc(var(--line-step) - 1px),var(--paper-line) var(--line-step));background-position:0 24px}.paper-dotted{background-image:radial-gradient(#C8C1B0 1.3px,transparent 1.3px);background-size:24px 24px}.paper-plain{background-image:none}.handwriting-canvas{font-family:'Patrick Hand',cursive;line-height:var(--line-step);letter-spacing:.015em}.hl-yellow{background:linear-gradient(102deg,#fef08a00,#fef08af0 4%,#fde047b8 50%,#fef08af0 96%,#fef08a00);padding:1px 6px;border-radius:6px}.hl-blue{background:#bae6fddd;padding:1px 6px}.hl-pink{background:#fbcfe8e0;padding:1px 6px}.hl-green{background:#bbf7d0e0;padding:1px 6px}.hand-underline{text-decoration:underline;text-decoration-thickness:2.5px;text-underline-offset:4px}@media print{.no-print{display:none!important}body{background:var(--paper-cream)}.note-sheet{box-shadow:none;border:0}}
+  <\/style></head><body class="min-h-screen flex flex-col"><div class="no-print bg-white/90 border-b px-4 py-2.5 flex justify-between sticky top-0"><a href="index.html">← All iPad Notes</a><span>${escapeHtml(note.title)} (${escapeHtml(note.tag)})</span><button onclick="window.print()">Print / PDF</button></div><main class="flex-1 py-6 px-3 flex justify-center"><article class="note-sheet ${paperClass} w-full max-w-[780px] min-h-[980px] rounded-2xl px-6 sm:px-14 pt-6 pb-20"><div class="handwriting-canvas">${note.bodyHtml}</div></article></main></body></html>`;
+    }
+
+    function initApp() {
+      try { const saved = localStorage.getItem(NOTES_STORAGE_KEY); if (saved) notes = JSON.parse(saved); } catch (e) { console.warn('Failed to parse saved notes:', e); }
+      if (!Array.isArray(notes) || !notes.length) {
+        notes = [{ id: 'note-sql-delete', title: 'SQL Delete Statement', filename: 'sql-delete.html', tag: 'SQL', updatedAt: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }), paperStyle: 'paper-lined', bodyHtml: DEFAULT_SQL_BODY_HTML, customFullHtml: '' }];
+        saveNotesToStorage();
+      }
+      try { const saved = localStorage.getItem(GH_CONFIG_STORAGE_KEY); if (saved) ghConfig = { ...ghConfig, ...JSON.parse(saved) }; } catch (e) { console.warn('Failed to parse GitHub config:', e); }
+      populateGitHubForm(); activeNoteId = notes[0].id; renderSidebar(); loadActiveNoteIntoEditor(); updateMainIndexPreview(); lucide.createIcons();
+    }
+    function saveNotesToStorage() {
+      try { localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(notes)); } catch (e) { console.warn('Storage write error:', e); }
+      document.getElementById('noteCountBadge').textContent = notes.length; updateMainIndexPreview();
+    }
+    function getActiveNote() { return notes.find(n => n.id === activeNoteId) || notes[0]; }
+    function renderSidebar() {
+      const query = (document.getElementById('sidebarSearch').value || '').toLowerCase();
+      const subjects = ['All', ...new Set(notes.map(n => n.tag))];
+      document.getElementById('subjectFilterBar').innerHTML = subjects.map(s => `<button onclick="setSubjectFilter('${escapeHtml(s)}')" class="px-2 py-0.5 rounded-md text-[11px] font-semibold shrink-0 ${selectedSubjectFilter === s ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600'}">${escapeHtml(s)}</button>`).join('');
+      const filtered = notes.filter(n => (selectedSubjectFilter === 'All' || n.tag === selectedSubjectFilter) && (n.title.toLowerCase().includes(query) || n.filename.toLowerCase().includes(query)));
+      const list = document.getElementById('notesListContainer');
+      if (!filtered.length) { list.innerHTML = '<div class="text-center py-8 text-xs text-slate-400">No matching notes found.</div>'; return; }
+      list.innerHTML = filtered.map(n => `<div onclick="selectNote('${escapeHtml(n.id)}')" class="group p-3 rounded-xl border cursor-pointer ${n.id === activeNoteId ? 'bg-blue-50 border-blue-300' : 'bg-white border-slate-200 hover:bg-slate-50'}"><div class="flex justify-between gap-2"><div class="min-w-0"><span class="text-[10px] font-bold text-indigo-700">${escapeHtml(n.tag)}</span> <span class="text-[10px] text-slate-400">${escapeHtml(n.updatedAt)}</span><h4 class="text-xs font-bold truncate mt-1">${escapeHtml(n.title)}</h4><p class="text-[11px] font-mono text-slate-500 truncate">${escapeHtml(n.filename)}</p></div><div class="flex shrink-0"><button onclick="event.stopPropagation();copyNoteShareUrl('${escapeHtml(n.filename)}')" title="Copy Share Link" class="p-1 text-slate-400 hover:text-blue-600">↗</button>${notes.length > 1 ? `<button onclick="event.stopPropagation();deleteNote('${escapeHtml(n.id)}')" title="Delete Note" class="p-1 text-slate-400 hover:text-rose-600">×</button>` : ''}</div></div></div>`).join('');
+      document.getElementById('noteCountBadge').textContent = notes.length; lucide.createIcons();
+    }
+    function setSubjectFilter(sub) { selectedSubjectFilter = sub; renderSidebar(); }
+    function selectNote(id) { activeNoteId = id; renderSidebar(); loadActiveNoteIntoEditor(); if (innerWidth < 1024) toggleMobileSidebar(false); }
+    function loadActiveNoteIntoEditor() {
+      const note = getActiveNote(); if (!note) return;
+      document.getElementById('activeNoteTitle').value = note.title; document.getElementById('activeNoteFilename').value = note.filename; document.getElementById('activeNoteTag').value = note.tag;
+      const sheet = document.getElementById('noteSheet'); sheet.classList.remove('paper-lined', 'paper-dotted', 'paper-plain'); sheet.classList.add(note.paperStyle || 'paper-lined');
+      document.getElementById('paperStyleLabel').textContent = ({ 'paper-lined': 'Lined', 'paper-dotted': 'Dotted', 'paper-plain': 'Plain' })[note.paperStyle || 'paper-lined'];
+      document.getElementById('noteEditorCanvas').innerHTML = note.bodyHtml; document.getElementById('rawHtmlTextarea').value = buildStandaloneNoteHTML(note);
+    }
+    const canvasEl = document.getElementById('noteEditorCanvas');
+    canvasEl.addEventListener('input', () => { const note = getActiveNote(); if (!note) return; note.bodyHtml = canvasEl.innerHTML; note.customFullHtml = ''; note.updatedAt = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }); document.getElementById('rawHtmlTextarea').value = buildStandaloneNoteHTML(note); saveNotesToStorage(); });
+    canvasEl.addEventListener('focusin', e => { const line = e.target.closest('.note-line'); if (line) lastFocusedLine = line; });
+    function updateActiveNoteMeta() {
+      const note = getActiveNote(); if (!note) return;
+      note.title = document.getElementById('activeNoteTitle').value.trim() || 'Untitled Note';
+      let filename = document.getElementById('activeNoteFilename').value.trim() || 'note.html'; if (!filename.endsWith('.html')) filename += '.html';
+      note.filename = filename.replace(/\s+/g, '-').toLowerCase(); document.getElementById('activeNoteFilename').value = note.filename; note.tag = document.getElementById('activeNoteTag').value;
+      saveNotesToStorage(); renderSidebar(); showToast('Note details updated & linked');
+    }
+    function setEditorMode(mode) {
+      editorMode = mode; const canvas = document.getElementById('canvasContainer'), raw = document.getElementById('rawHtmlContainer'), tools = document.getElementById('pencilToolbar');
+      const btnCanvas = document.getElementById('mode-canvas'), btnRaw = document.getElementById('mode-raw');
+      if (mode === 'canvas') { canvas.classList.remove('hidden'); raw.classList.add('hidden'); raw.classList.remove('flex'); tools.classList.remove('hidden'); btnCanvas.className = 'px-2.5 py-1 rounded-md bg-white'; btnRaw.className = 'px-2.5 py-1'; }
+      else { document.getElementById('rawHtmlTextarea').value = buildStandaloneNoteHTML(getActiveNote()); canvas.classList.add('hidden'); raw.classList.remove('hidden'); raw.classList.add('flex'); tools.classList.add('hidden'); btnRaw.className = 'px-2.5 py-1 rounded-md bg-white'; btnCanvas.className = 'px-2.5 py-1'; }
+    }
+    function applyRawHtmlChanges() {
+      const note = getActiveNote(), value = document.getElementById('rawHtmlTextarea').value.trim(); if (!note || !value) return;
+      note.customFullHtml = value; const match = value.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+      if (match && match[1]) { const div = document.createElement('div'); div.innerHTML = match[1]; const inner = div.querySelector('.handwriting-canvas, .handwriting-area, #noteEditor, #noteCanvas'); note.bodyHtml = inner ? inner.innerHTML : match[1]; }
+      note.updatedAt = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }); saveNotesToStorage(); loadActiveNoteIntoEditor(); setEditorMode('canvas'); showToast('Raw HTML synced & linked!');
+    }
+    function copyRawHtml() { const ta = document.getElementById('rawHtmlTextarea'); ta.select(); document.execCommand('copy'); showToast('HTML copied to clipboard'); }
+    function wrapRange(range, el) { try { range.surroundContents(el); } catch (e) { const frag = range.extractContents(); el.appendChild(frag); range.insertNode(el); } }
+    function applyPenColor(hex) {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount && !sel.isCollapsed && canvasEl.contains(sel.getRangeAt(0).commonAncestorContainer)) { const span = document.createElement('span'); span.style.color = hex; wrapRange(sel.getRangeAt(0), span); sel.removeAllRanges(); canvasEl.dispatchEvent(new Event('input')); showToast('Ink color applied'); return; }
+      if (lastFocusedLine) { lastFocusedLine.style.color = hex; canvasEl.dispatchEvent(new Event('input')); showToast('Line ink updated'); } else showToast('Select text or click a line first');
+    }
+    function applyHighlight(cls) {
+      const sel = window.getSelection(); if (!sel || !sel.rangeCount || sel.isCollapsed || !canvasEl.contains(sel.getRangeAt(0).commonAncestorContainer)) { showToast('Select words on the page to highlight'); return; }
+      const span = document.createElement('span'); span.className = cls; wrapRange(sel.getRangeAt(0), span); sel.removeAllRanges(); canvasEl.dispatchEvent(new Event('input')); showToast('Highlighted!');
+    }
+    function clearSelectionHighlight() {
+      const sel = window.getSelection(); if (!sel || !sel.rangeCount || sel.isCollapsed) { showToast('Select highlighted text first'); return; }
+      const range = sel.getRangeAt(0), base = range.commonAncestorContainer.nodeType === 3 ? range.commonAncestorContainer.parentElement : range.commonAncestorContainer, node = base.closest('.hl-yellow,.hl-blue,.hl-pink,.hl-green');
+      if (node && canvasEl.contains(node)) { node.parentNode.replaceChild(document.createTextNode(node.textContent), node); sel.removeAllRanges(); canvasEl.dispatchEvent(new Event('input')); showToast('Highlight removed'); }
+    }
+    function cyclePaperStyle() {
+      const note = getActiveNote(); if (!note) return; const order = ['paper-lined', 'paper-dotted', 'paper-plain']; note.paperStyle = order[(order.indexOf(note.paperStyle || 'paper-lined') + 1) % order.length]; saveNotesToStorage(); loadActiveNoteIntoEditor();
+    }
+    function addCanvasLine() { const line = document.createElement('div'); line.contentEditable = 'true'; line.className = 'note-line pl-7 sm:pl-20 text-2xl sm:text-[29px]'; line.style.color = '#1E293B'; line.textContent = 'New handwritten note line...'; canvasEl.appendChild(line); lastFocusedLine = line; line.focus(); canvasEl.dispatchEvent(new Event('input')); }
+    function openNewNoteModal() { for (const id of ['newNoteTitle', 'newNoteFilename', 'newNoteHtmlInput']) document.getElementById(id).value = ''; document.getElementById('newNoteModal').classList.remove('hidden'); document.getElementById('newNoteModal').classList.add('flex'); }
+    function closeNewNoteModal() { document.getElementById('newNoteModal').classList.add('hidden'); document.getElementById('newNoteModal').classList.remove('flex'); }
+    function autoFillFilename() { const slug = document.getElementById('newNoteTitle').value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); document.getElementById('newNoteFilename').value = slug ? `${slug}.html` : ''; }
+    function createNewNote() {
+      const title = document.getElementById('newNoteTitle').value.trim() || 'Untitled Note'; let filename = document.getElementById('newNoteFilename').value.trim() || `note-${Date.now()}.html`; if (!filename.endsWith('.html')) filename += '.html'; filename = filename.replace(/\s+/g, '-').toLowerCase();
+      const tag = document.getElementById('newNoteTag').value, pasted = document.getElementById('newNoteHtmlInput').value.trim();
+      let bodyHtml = `<div class="text-center mb-2"><div contenteditable="true" class="note-line inline-block text-4xl sm:text-[42px] font-bold" style="color:#1D4ED8"><span class="hl-yellow">${escapeHtml(title)}</span></div></div><div class="pl-7 sm:pl-20"><div contenteditable="true" class="note-line text-2xl sm:text-[29px]" style="color:#1E293B">Write or edit your iPad notes here...</div></div>`;
+      const match = pasted.match(/<body[^>]*>([\s\S]*?)<\/body>/i); if (match && match[1]) { const div = document.createElement('div'); div.innerHTML = match[1]; const inner = div.querySelector('.handwriting-canvas,.handwriting-area,#noteEditor,#noteCanvas'); bodyHtml = inner ? inner.innerHTML : match[1]; }
+      const note = { id: 'note-' + Date.now(), title, filename, tag, updatedAt: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }), paperStyle: 'paper-lined', bodyHtml, customFullHtml: pasted };
+      notes.unshift(note); activeNoteId = note.id; saveNotesToStorage(); renderSidebar(); loadActiveNoteIntoEditor(); closeNewNoteModal(); showToast(`Created & auto-linked "${filename}"!`);
+    }
+    function deleteNote(id) { if (notes.length <= 1) return; notes = notes.filter(n => n.id !== id); if (activeNoteId === id) activeNoteId = notes[0].id; saveNotesToStorage(); renderSidebar(); loadActiveNoteIntoEditor(); showToast('Note removed & index.html updated'); }
+    function getBaseLiveUrl() { const owner = (ghConfig.owner || 'username').trim(), repo = (ghConfig.repo || 'ipad-notes').trim(), folder = (ghConfig.folder || '').trim().replace(/^\/|\/$/g, ''); return `https://${owner}.github.io/${repo}${folder ? `/${folder}` : ''}`; }
+    function generateMainIndexHTML() {
+      const base = getBaseLiveUrl(), cards = notes.map(n => `<div class="note-card bg-white rounded-2xl border p-5 shadow hover:shadow-md flex flex-col justify-between" data-title="${escapeHtml(n.title.toLowerCase())}" data-tag="${escapeHtml(n.tag.toLowerCase())}"><div><div class="flex justify-between mb-2"><span class="text-xs font-semibold text-blue-700">${escapeHtml(n.tag)}</span><span class="text-xs text-slate-400">${escapeHtml(n.updatedAt)}</span></div><h2 class="text-lg font-bold">${escapeHtml(n.title)}</h2><p class="text-xs font-mono text-slate-500 mb-4">${escapeHtml(n.filename)}</p></div><div class="flex gap-2 border-t pt-3"><a href="${escapeHtml(n.filename)}" class="flex-1 text-center py-2 rounded-xl text-xs bg-slate-900 text-white">Open iPad Note →</a><button onclick="copyShareLink('${escapeHtml(base + '/' + n.filename)}',this)" class="py-2 px-3 rounded-xl text-xs bg-slate-100">Share Link</button></div></div>`).join('');
+      return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>My iPad Handwritten Notes</title><script src="https://cdn.tailwindcss.com"><\/script><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Patrick+Hand&display=swap" rel="stylesheet"><style>body{font-family:Inter,sans-serif;background:#F8FAFC}.hand-accent{font-family:'Patrick Hand',cursive}</style></head><body class="min-h-screen text-slate-800"><header class="bg-white border-b sticky top-0"><div class="max-w-5xl mx-auto px-4 py-4 flex flex-col sm:flex-row justify-between gap-3"><div><h1 class="text-2xl font-bold">📓 My iPad Handwritten Notes</h1><p class="text-xs text-slate-500">${notes.length} Auto-Linked Digital Notes</p></div><input id="searchBox" oninput="filterNotes()" placeholder="Search subject or topic..." class="px-3.5 py-2 border rounded-xl"></div></header><main class="max-w-5xl mx-auto px-4 py-8"><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">${cards}</div></main><script>function filterNotes(){const q=document.getElementById('searchBox').value.toLowerCase();document.querySelectorAll('.note-card').forEach(c=>c.style.display=c.dataset.title.includes(q)||c.dataset.tag.includes(q)?'flex':'none')}function copyShareLink(url,btn){const el=document.createElement('textarea');el.value=url;document.body.appendChild(el);el.select();document.execCommand('copy');document.body.removeChild(el);const old=btn.textContent;btn.textContent='Copied!';setTimeout(()=>btn.textContent=old,1500)}<\/script></body></html>`;
+    }
+    function updateMainIndexPreview() { const frame = document.getElementById('indexPreviewFrame'); if (frame) frame.srcdoc = generateMainIndexHTML(); const bar = document.getElementById('previewUrlBar'); if (bar) bar.textContent = `${getBaseLiveUrl()}/index.html`; }
+    function copyGeneratedIndexHtml() { copyTextToClipboard(generateMainIndexHTML()); showToast('Complete index.html code copied!'); }
+    function populateGitHubForm() { document.getElementById('ghOwner').value = ghConfig.owner || ''; document.getElementById('ghRepo').value = ghConfig.repo || ''; document.getElementById('ghBranch').value = ghConfig.branch || 'main'; document.getElementById('ghFolder').value = ghConfig.folder || ''; document.getElementById('ghToken').value = ghConfig.token || ''; document.getElementById('ghPagesEnabled').checked = ghConfig.ghPagesEnabled !== false; updateGitHubBadge(); }
+    function updateGitHubBadge() {
+      const configured = Boolean(ghConfig.owner && ghConfig.repo && ghConfig.token), dot = document.getElementById('ghStatusDot'), badge = document.getElementById('ghBadgeStatus');
+      if (configured) { dot.className = 'inline-block w-2 h-2 rounded-full bg-emerald-500'; badge.className = 'px-2.5 py-1 rounded-full text-xs bg-emerald-50 text-emerald-700'; badge.textContent = `Connected: ${ghConfig.owner}/${ghConfig.repo}`; }
+      else { dot.className = 'inline-block w-2 h-2 rounded-full bg-amber-400'; badge.className = 'px-2.5 py-1 rounded-full text-xs bg-amber-50 text-amber-700'; badge.textContent = 'Not Configured'; }
+    }
+    function saveGitHubConfig() {
+      ghConfig.owner = document.getElementById('ghOwner').value.trim(); ghConfig.repo = document.getElementById('ghRepo').value.trim(); ghConfig.branch = document.getElementById('ghBranch').value.trim() || 'main'; ghConfig.folder = document.getElementById('ghFolder').value.trim().replace(/^\/|\/$/g, ''); ghConfig.token = document.getElementById('ghToken').value.trim(); ghConfig.ghPagesEnabled = document.getElementById('ghPagesEnabled').checked;
+      try { localStorage.setItem(GH_CONFIG_STORAGE_KEY, JSON.stringify(ghConfig)); } catch (e) { console.warn(e); } updateGitHubBadge(); updateMainIndexPreview(); showToast('GitHub settings saved locally!');
+    }
+    function utf8ToBase64(str) { const bytes = new TextEncoder().encode(str); let binary = ''; for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]); return btoa(binary); }
+    async function upsertGitHubFile(filePath, contentStr, message) {
+      const cleanPath = ghConfig.folder ? `${ghConfig.folder}/${filePath}` : filePath, api = `https://api.github.com/repos/${ghConfig.owner}/${ghConfig.repo}/contents/${cleanPath}`;
+      const headers = { Authorization: `Bearer ${ghConfig.token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
+      const get = await fetch(`${api}?ref=${encodeURIComponent(ghConfig.branch)}`, { headers }); let sha = null;
+      if (get.ok) { const data = await get.json(); sha = data.sha; } else if (get.status !== 404) { const error = await get.json().catch(() => ({})); throw new Error(error.message || `HTTP ${get.status}`); }
+      const payload = { message, content: utf8ToBase64(contentStr), branch: ghConfig.branch }; if (sha) payload.sha = sha;
+      const put = await fetch(api, { method: 'PUT', headers, body: JSON.stringify(payload) });
+      if (!put.ok) { const error = await put.json().catch(() => ({})); throw new Error(error.message || `HTTP ${put.status}`); } return put.json();
+    }
+    async function pushAllToGitHub() {
+      if (!ghConfig.owner || !ghConfig.repo || !ghConfig.token) { switchWorkspaceTab('github'); showToast('Please enter your GitHub Token, Username & Repo first'); return; }
+      const btn = document.getElementById('btnPushGitHub'), original = btn.innerHTML; btn.disabled = true; btn.textContent = 'Pushing...';
+      const card = document.getElementById('pushLogCard'), log = document.getElementById('pushLogContent'); card.classList.remove('hidden'); log.innerHTML = '<div class="text-blue-600">Starting GitHub Auto-Link & Push...</div>';
+      try {
+        const note = getActiveNote(); await upsertGitHubFile(note.filename, buildStandaloneNoteHTML(note), `Update iPad note: ${note.title} (${note.filename})`); log.innerHTML += `<div class="text-emerald-700">✓ Pushed ${escapeHtml(note.filename)}</div>`;
+        await upsertGitHubFile('index.html', generateMainIndexHTML(), `Auto-link ${note.filename} to index.html`); log.innerHTML += '<div class="text-emerald-700">✓ Updated & linked index.html</div>'; showToast('Published to GitHub & Share Link Ready!'); openShareModal();
+      } catch (err) { console.error('GitHub push failed:', err); log.innerHTML += `<div class="text-rose-600">✗ Error: ${escapeHtml(err.message)}</div>`; showToast(`GitHub Error: ${err.message}`); }
+      finally { btn.disabled = false; btn.innerHTML = original; lucide.createIcons(); }
+    }
+    function openShareModal() { const note = getActiveNote(), base = getBaseLiveUrl(); document.getElementById('shareNoteUrlInput').value = `${base}/${note.filename}`; document.getElementById('shareIndexUrlInput').value = `${base}/index.html`; document.getElementById('shareModal').classList.remove('hidden'); document.getElementById('shareModal').classList.add('flex'); }
+    function closeShareModal() { document.getElementById('shareModal').classList.add('hidden'); document.getElementById('shareModal').classList.remove('flex'); }
+    function copyNoteShareUrl(filename) { const url = `${getBaseLiveUrl()}/${filename}`; copyTextToClipboard(url); showToast(`Share link copied: ${filename}`); }
+    function copyInputUrl(id) { const input = document.getElementById(id); input.select(); document.execCommand('copy'); showToast('Share URL copied!'); }
+    function shareViaWhatsApp() { const note = getActiveNote(), url = document.getElementById('shareNoteUrlInput').value; window.open(`https://wa.me/?text=${encodeURIComponent(`📓 ${note.title} (iPad Handwritten Notes):\n${url}`)}`, '_blank'); }
+    function nativeShareNote() { const note = getActiveNote(), url = document.getElementById('shareNoteUrlInput').value; if (navigator.share) navigator.share({ title: note.title, text: `Check out my iPad notes: ${note.title}`, url }).catch(() => {}); else { copyTextToClipboard(url); showToast('Link copied to clipboard!'); } }
+    async function downloadFullRepoZip() {
+      if (typeof JSZip === 'undefined') { showToast('ZIP library loading, please try again'); return; }
+      const zip = new JSZip(); zip.file('index.html', generateMainIndexHTML()); notes.forEach(n => zip.file(n.filename, buildStandaloneNoteHTML(n)));
+      const blob = await zip.generateAsync({ type: 'blob' }), url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = 'ipad-notes-github-repo.zip'; a.click(); URL.revokeObjectURL(url); showToast('Downloaded ZIP with index.html + all notes!');
+    }
+    function downloadSingleFile(filename, content) { const blob = new Blob([content], { type: 'text/html;charset=utf-8' }), url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url); }
+    function switchWorkspaceTab(tab) {
+      ['editor', 'index', 'github'].forEach(t => { document.getElementById(`view-${t}`).classList.add('hidden'); document.getElementById(`tab-${t}`).className = 'tab px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600'; });
+      document.getElementById(`view-${tab}`).classList.remove('hidden'); document.getElementById(`tab-${tab}`).className = 'tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-blue-700';
+      if (tab === 'index') updateMainIndexPreview();
+    }
+    function toggleMobileSidebar(force) {
+      const side = document.getElementById('notesSidebar'), backdrop = document.getElementById('sidebarBackdrop'), open = force === undefined ? side.classList.contains('-translate-x-full') : force;
+      if (open) { side.classList.remove('-translate-x-full'); backdrop.classList.remove('hidden'); } else { side.classList.add('-translate-x-full'); backdrop.classList.add('hidden'); }
+    }
+    function copyTextToClipboard(text) { const area = document.createElement('textarea'); area.value = text; document.body.appendChild(area); area.select(); document.execCommand('copy'); document.body.removeChild(area); }
+    function escapeHtml(str) { return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+    let toastTimer;
+    function showToast(message) { const toast = document.getElementById('toast'); toast.textContent = message; toast.classList.remove('opacity-0'); toast.classList.add('opacity-100'); clearTimeout(toastTimer); toastTimer = setTimeout(() => { toast.classList.remove('opacity-100'); toast.classList.add('opacity-0'); }, 2400); }
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
