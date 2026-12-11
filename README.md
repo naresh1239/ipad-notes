@@ -1,11 +1,7 @@
 # iPad Notes Studio
 
-A lightweight installable Progressive Web App for editing handwritten-style HTML notes and publishing them to GitHub Pages.
+A lightweight installable app for editing handwritten-style HTML notes. Notes are stored in the `notes` collection and sections in the `settings/sections` document of the `ipad-notes-studio` Firebase Firestore project.
 
 ## Run and install
 
-Publish the repository root with GitHub Pages, then open its HTTPS URL in Chrome and choose **Install Desktop App** (or Chrome's install option). The service worker caches the app shell and starter note for offline use.
-
-## Publish notes
-
-Open **GitHub Setup** and enter the repository owner, repository name, branch, and a GitHub personal access token with repository Contents read/write permission. The token is stored in this browser's local storage. Use **Save & Push to GitHub** to publish the active standalone note, update `notes-manifest.json`, and refresh the embedded notes registry in `index.html`.
+Publish the repository root with GitHub Pages and open its HTTPS URL. The app reads and writes notes directly to Firestore; no browser storage or offline note cache is used. `index.html` is the app's single source of truth.

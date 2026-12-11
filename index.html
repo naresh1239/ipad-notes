@@ -5,6 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#1d1d1f">
   <title>iPad Notes Studio</title>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations()
+        .then(registrations => registrations.forEach(registration => registration.unregister()))
+        .catch(error => console.warn('Could not unregister Service Workers:', error));
+    }
+    if ('caches' in window) {
+      caches.keys()
+        .then(keys => Promise.all(keys.map(key => caches.delete(key))))
+        .catch(error => console.warn('Could not clear browser caches:', error));
+    }
+  </script>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -252,7 +264,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getFirestore, collection, doc, getDocs, setDoc, deleteDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import { getFirestore, collection, doc, getDocs, setDoc, deleteDoc, getDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyBh3TSb3GLL4ISa1QV6TJOza0-0XEBQjzQ",
@@ -267,20 +279,11 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
 
-    const NOTES_KEY = 'ipad-notes-firestore-cache-v1';
-    const SECTIONS_KEY = 'ipad-notes-firestore-sections-v1';
     const DEFAULT_SECTIONS = ['SQL', 'Java', 'DSA', 'Web Dev', 'General'];
-    const STARTER = {
-      id: 'sql-ipad-notes',
-      title: 'SQL Delete Statement',
-      tag: 'SQL',
-      updatedAt: new Date().toISOString(),
-      paperStyle: 'lined',
-      bodyHtml: '<div class="note-block title-line"><span class="highlight-yellow">Sql</span></div><div class="note-block">Delete -&gt;</div><div class="note-block indent">Delete from Table name where Condition</div><div class="space-line"></div><div class="note-block indent">Examl -&gt;</div><div class="note-block indent">Delete user from users where email = &quot;i am user&quot;;</div>'
-    };
 
     let notes = [];
     let sections = [...DEFAULT_SECTIONS];
+    let notesLoading = true;
     let activeNoteId = null;
     let isEditing = false;
     let editBackup = null;
@@ -296,82 +299,61 @@
       badge.className = 'sync-badge' + (state ? ` ${state}` : '');
     }
 
-    function saveLocalCache() {
-      try {
-        localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
-        localStorage.setItem(SECTIONS_KEY, JSON.stringify(sections));
-      } catch (e) { console.warn('Local cache save warning:', e); }
+    function reportFirestoreError(action, err) {
+      console.error(`Firestore ${action} error:`, err);
+      setSyncBadge('⚠️ Firestore Error', 'err');
+      showToast(`Could not ${action} in Firestore. Check your connection and permissions. ${err.message || ''}`.trim());
     }
 
-    function readLocalCache() {
-      try {
-        const cachedNotes = JSON.parse(localStorage.getItem(NOTES_KEY) || '[]');
-        const cachedSecs = JSON.parse(localStorage.getItem(SECTIONS_KEY) || 'null');
-        if (Array.isArray(cachedNotes) && cachedNotes.length) notes = cachedNotes;
-        if (Array.isArray(cachedSecs) && cachedSecs.length) sections = [...new Set(['General', ...cachedSecs])];
-      } catch (e) { console.warn('Local cache read warning:', e); }
+    function noteData(note) {
+      return {
+        id: note.id,
+        title: note.title,
+        tag: note.tag || 'General',
+        updatedAt: note.updatedAt || new Date().toISOString(),
+        paperStyle: note.paperStyle || 'lined',
+        bodyHtml: note.bodyHtml
+      };
     }
 
     async function syncNoteToCloud(note) {
       setSyncBadge('Syncing...', '');
       try {
-        await setDoc(doc(db, 'notes', note.id), {
-          id: note.id,
-          title: note.title,
-          tag: note.tag || 'General',
-          updatedAt: note.updatedAt || new Date().toISOString(),
-          paperStyle: note.paperStyle || 'lined',
-          bodyHtml: note.bodyHtml
-        });
+        await setDoc(doc(db, 'notes', note.id), noteData(note));
         setSyncBadge('☁️ Cloud Synced', 'ok');
       } catch (err) {
-        console.error('Firestore save error:', err);
-        setSyncBadge('⚠️ Offline / Sync Error', 'err');
-        showToast('Saved locally, but Firebase sync failed: ' + err.message);
+        reportFirestoreError('save note', err);
+        throw err;
       }
     }
 
-    async function syncSectionsToCloud() {
+    async function syncSectionsToCloud(nextSections = sections) {
       try {
-        await setDoc(doc(db, 'settings', 'sections'), { list: sections });
+        await setDoc(doc(db, 'settings', 'sections'), { list: nextSections });
       } catch (err) {
-        console.warn('Could not sync sections to Firestore:', err);
+        reportFirestoreError('save sections', err);
+        throw err;
       }
     }
 
     async function loadFromCloud() {
       setSyncBadge('Loading Cloud...', '');
-      try {
-        // Load Sections
-        const secSnap = await getDoc(doc(db, 'settings', 'sections'));
-        if (secSnap.exists() && Array.isArray(secSnap.data().list)) {
-          sections = [...new Set(['General', ...secSnap.data().list])];
-        }
-
-        // Load Notes
-        const querySnap = await getDocs(collection(db, 'notes'));
-        const cloudNotes = [];
-        querySnap.forEach(docSnap => {
-          const data = docSnap.data();
-          if (data && data.title) cloudNotes.push({ id: docSnap.id, ...data });
-        });
-
-        if (cloudNotes.length > 0) {
-          cloudNotes.sort((a, b) => (Date.parse(b.updatedAt || '') || 0) - (Date.parse(a.updatedAt || '') || 0));
-          notes = cloudNotes;
-        } else if (notes.length === 0) {
-          notes = [{ ...STARTER }];
-          await syncNoteToCloud(notes[0]);
-        }
-
-        syncSectionsFromNotes();
-        saveLocalCache();
-        setSyncBadge('☁️ Cloud Synced', 'ok');
-      } catch (err) {
-        console.error('Firestore load error:', err);
-        setSyncBadge('⚠️ Offline Mode', 'err');
-        if (!notes.length) notes = [{ ...STARTER }];
+      const [secSnap, querySnap] = await Promise.all([
+        getDoc(doc(db, 'settings', 'sections')),
+        getDocs(collection(db, 'notes'))
+      ]);
+      if (secSnap.exists() && Array.isArray(secSnap.data().list)) {
+        sections = [...new Set(['General', ...secSnap.data().list])];
       }
+
+      notes = [];
+      querySnap.forEach(docSnap => {
+        const data = docSnap.data();
+        if (data && data.title) notes.push({ id: docSnap.id, ...data });
+      });
+      notes.sort((a, b) => (Date.parse(b.updatedAt || '') || 0) - (Date.parse(a.updatedAt || '') || 0));
+      syncSectionsFromNotes();
+      setSyncBadge('☁️ Cloud Synced', 'ok');
     }
 
     function syncSectionsFromNotes() {
@@ -398,22 +380,24 @@
     }
 
     async function init() {
-      readLocalCache();
-      renderSectionDropdowns();
-      if (notes.length) {
-        activeNoteId = notes[0].id;
-        renderSidebar();
-        loadActiveNote();
+      document.getElementById('notesList').innerHTML = '<p class="hint" style="padding:10px">Loading notes from Firestore...</p>';
+      canvas.textContent = 'Loading notes from Firestore...';
+      try {
+        await loadFromCloud();
+      } catch (err) {
+        console.error('Firestore load error:', err);
+        setSyncBadge('⚠️ Firestore Error', 'err');
+        showToast(`Could not load notes from Firestore. Check your connection and permissions. ${err.message || ''}`.trim());
+      } finally {
+        notesLoading = false;
       }
-
-      await loadFromCloud();
 
       // Check if opened via ?note=<id> share link
       const sharedId = new URLSearchParams(location.search).get('note');
       if (sharedId && notes.some(n => n.id === sharedId)) {
         activeNoteId = sharedId;
       } else if (!activeNoteId || !notes.some(n => n.id === activeNoteId)) {
-        activeNoteId = notes[0].id;
+        activeNoteId = notes[0]?.id || null;
       }
 
       renderSidebar();
@@ -427,12 +411,9 @@
         installPrompt = event;
       });
       window.addEventListener('appinstalled', () => { installPrompt = null; showToast('iPad Notes Studio installed.'); });
-      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
-      }
     }
 
-    function activeNote() { return notes.find(note => note.id === activeNoteId) || notes[0]; }
+    function activeNote() { return notes.find(note => note.id === activeNoteId) || notes[0] || null; }
 
     // --- VIEW ONLY / EDIT / SAVE MODE ---
     function setCanvasEditable(editable) {
@@ -498,18 +479,23 @@
     window.saveAndExitEditMode = async function() {
       const note = activeNote();
       if (!note) return;
-      note.title = document.getElementById('activeTitle').value.trim() || 'Untitled Note';
-      note.tag = document.getElementById('activeTag').value || 'General';
-
+      const updatedNote = {
+        ...note,
+        title: document.getElementById('activeTitle').value.trim() || 'Untitled Note',
+        tag: document.getElementById('activeTag').value || 'General',
+        bodyHtml: canvas.innerHTML,
+        updatedAt: new Date().toISOString()
+      };
+      try {
+        await syncNoteToCloud(updatedNote);
+      } catch {
+        return;
+      }
+      Object.assign(note, updatedNote);
       setCanvasEditable(false);
-      note.bodyHtml = canvas.innerHTML;
-      note.updatedAt = new Date().toISOString();
-
-      saveLocalCache();
       renderSidebar();
       renderDashboard();
       exitEditModeUI();
-      await syncNoteToCloud(note);
       showToast('Note saved & synced to Firebase!');
     };
 
@@ -528,20 +514,26 @@
 
     // --- SECTION ADD & DELETE ---
     window.addSection = async function() {
+      if (notesLoading) { showToast('Wait for Firestore to finish loading.'); return; }
       const name = prompt('Enter new section name:');
       if (!name || !name.trim()) return;
       const clean = name.trim();
       if (!sections.includes(clean)) {
-        sections.push(clean);
-        saveLocalCache();
+        const nextSections = [...sections, clean];
+        try {
+          await syncSectionsToCloud(nextSections);
+        } catch {
+          return;
+        }
+        sections = nextSections;
         renderSectionDropdowns();
-        await syncSectionsToCloud();
       }
       document.getElementById('activeTag').value = clean;
       showToast(`Section "${clean}" added.`);
     };
 
     window.deleteCurrentSection = async function() {
+      if (notesLoading) { showToast('Wait for Firestore to finish loading.'); return; }
       const currentSec = document.getElementById('activeTag').value;
       if (currentSec === 'General') {
         showToast('"General" section cannot be deleted.');
@@ -549,57 +541,56 @@
       }
       if (!confirm(`Delete section "${currentSec}"? Notes in this section will move to "General".`)) return;
 
-      const affectedNotes = [];
-      notes.forEach(n => {
-        if (n.tag === currentSec) {
-          n.tag = 'General';
-          affectedNotes.push(n);
-        }
-      });
-      sections = sections.filter(s => s !== currentSec);
-      saveLocalCache();
+      const affectedNotes = notes.filter(note => note.tag === currentSec).map(note => ({
+        ...note,
+        tag: 'General',
+        updatedAt: new Date().toISOString()
+      }));
+      const nextSections = sections.filter(section => section !== currentSec);
+      try {
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'settings', 'sections'), { list: nextSections });
+        affectedNotes.forEach(note => batch.set(doc(db, 'notes', note.id), noteData(note)));
+        await batch.commit();
+      } catch (err) {
+        reportFirestoreError('delete section', err);
+        return;
+      }
+      affectedNotes.forEach(updatedNote => Object.assign(notes.find(note => note.id === updatedNote.id), updatedNote));
+      sections = nextSections;
       renderSectionDropdowns();
       document.getElementById('activeTag').value = 'General';
       renderSidebar();
       renderDashboard();
 
-      await syncSectionsToCloud();
-      for (const n of affectedNotes) await syncNoteToCloud(n);
+      setSyncBadge('☁️ Cloud Synced', 'ok');
       showToast(`Section "${currentSec}" deleted.`);
     };
 
     // --- DELETE NOTE ---
     window.deleteNoteById = async function(event, id) {
       event.stopPropagation();
+      if (notesLoading) { showToast('Wait for Firestore to finish loading.'); return; }
       const target = notes.find(n => n.id === id);
       if (!target) return;
       if (!confirm(`Delete note "${target.title}" permanently?`)) return;
 
-      notes = notes.filter(n => n.id !== id);
-      if (!notes.length) {
-        const blankId = `note-${Date.now()}`;
-        notes.push({
-          id: blankId, title: 'Untitled Note', tag: 'General',
-          updatedAt: new Date().toISOString(), paperStyle: 'lined',
-          bodyHtml: '<div class="note-block title-line">New Note</div><div class="note-block indent">Write your notes here...</div>'
-        });
+      try {
+        await deleteDoc(doc(db, 'notes', id));
+      } catch (err) {
+        reportFirestoreError('delete note', err);
+        return;
       }
+      notes = notes.filter(n => n.id !== id);
       if (activeNoteId === id) {
-        activeNoteId = notes[0].id;
+        activeNoteId = notes[0]?.id || null;
         loadActiveNote();
         exitEditModeUI();
       }
-      saveLocalCache();
       renderSidebar();
       renderDashboard();
-
-      try {
-        await deleteDoc(doc(db, 'notes', id));
-        showToast('Note deleted from Firebase.');
-      } catch (err) {
-        console.error('Firestore delete error:', err);
-        showToast('Deleted locally, cloud delete failed.');
-      }
+      setSyncBadge('☁️ Cloud Synced', 'ok');
+      showToast('Note deleted from Firebase.');
     };
 
     function onCanvasInput() {
@@ -625,6 +616,8 @@
       const query = document.getElementById('noteSearch').value.trim().toLowerCase();
       const filterSec = document.getElementById('sectionFilter').value;
       const list = document.getElementById('notesList');
+      if (notesLoading) { list.innerHTML = '<p class="hint" style="padding:10px">Loading notes from Firestore...</p>'; return; }
+      if (!notes.length) { list.innerHTML = '<p class="hint" style="padding:10px">No notes yet. Create a blank note to get started.</p>'; return; }
       const visible = notes.filter(note => {
         const matchesSec = filterSec === 'ALL' || (note.tag || 'General') === filterSec;
         const matchesQuery = `${note.title} ${note.tag || ''}`.toLowerCase().includes(query);
@@ -645,7 +638,9 @@
     function renderDashboard() {
       const grid = document.getElementById('dashboardGrid');
       document.getElementById('dashboardDescription').textContent = `${notes.length} note${notes.length === 1 ? '' : 's'} synced in Firebase Firestore.`;
-      grid.innerHTML = notes.map(note => `<div class="dashboard-card" onclick="selectNote('${escapeAttribute(note.id)}')"><span class="tag">${escapeHtml(note.tag || 'General')}</span><h3>${escapeHtml(note.title)}</h3><time>${escapeHtml(formatDate(note.updatedAt))}</time></div>`).join('');
+      grid.innerHTML = notes.length
+        ? notes.map(note => `<div class="dashboard-card" onclick="selectNote('${escapeAttribute(note.id)}')"><span class="tag">${escapeHtml(note.tag || 'General')}</span><h3>${escapeHtml(note.title)}</h3><time>${escapeHtml(formatDate(note.updatedAt))}</time></div>`).join('')
+        : '<p class="hint">No notes yet. Create a blank note to get started.</p>';
     }
 
     window.selectNote = function(id) {
@@ -670,7 +665,16 @@
 
     function loadActiveNote() {
       const note = activeNote();
-      if (!note) return;
+      if (!note) {
+        document.getElementById('activeTitle').value = '';
+        document.getElementById('activeTag').value = 'General';
+        document.getElementById('paperStyle').value = 'lined';
+        document.getElementById('paperSheet').classList.remove('dotted', 'plain');
+        document.getElementById('paperSheet').classList.add('lined');
+        canvas.innerHTML = `<div class="note-block">${notesLoading ? 'Loading notes from Firestore...' : 'No notes yet. Create a blank note to get started.'}</div>`;
+        setCanvasEditable(false);
+        return;
+      }
       document.getElementById('activeTitle').value = note.title;
       if (!sections.includes(note.tag || 'General')) {
         sections.push(note.tag || 'General');
@@ -687,6 +691,7 @@
     }
 
     window.createBlankNote = async function() {
+      if (notesLoading) { showToast('Wait for Firestore to finish loading.'); return; }
       if (isEditing && !confirm('Discard unsaved changes on current note?')) return;
       const id = `note-${Date.now()}`;
       const newNote = {
@@ -694,9 +699,13 @@
         updatedAt: new Date().toISOString(), paperStyle: 'lined',
         bodyHtml: '<div class="note-block title-line">New Note</div><div class="note-block indent">Write your notes here...</div>'
       };
+      try {
+        await syncNoteToCloud(newNote);
+      } catch {
+        return;
+      }
       notes.unshift(newNote);
       activeNoteId = id;
-      saveLocalCache();
       renderSidebar();
       renderDashboard();
       loadActiveNote();
@@ -704,10 +713,10 @@
       document.getElementById('dashboardView').classList.add('hidden');
       enterEditMode();
       document.getElementById('activeTitle').focus();
-      await syncNoteToCloud(newNote);
     };
 
     window.importHtmlNote = async function() {
+      if (notesLoading) { showToast('Wait for Firestore to finish loading.'); return; }
       const title = document.getElementById('pasteTitle').value.trim() || 'Imported Note';
       const source = document.getElementById('pasteHtml').value.trim();
       if (!source) { showToast('Paste the HTML note content first.'); return; }
@@ -722,16 +731,19 @@
         paperStyle: 'lined',
         bodyHtml
       };
+      try {
+        await syncNoteToCloud(newNote);
+      } catch {
+        return;
+      }
       notes.unshift(newNote);
       activeNoteId = newNote.id;
-      saveLocalCache();
       renderSidebar();
       renderDashboard();
       loadActiveNote();
       exitEditModeUI();
       closeModal('pasteModal');
       document.getElementById('pasteHtml').value = '';
-      await syncNoteToCloud(newNote);
       showToast('HTML note imported & saved to Firebase.');
     };
 
