@@ -17,6 +17,7 @@
         .catch(error => console.warn('Could not clear browser caches:', error));
     }
   </script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -95,7 +96,6 @@
     #activeTitle { width: 220px; font-weight: 700; }
     .section-controls { display: inline-flex; align-items: center; gap: 5px; }
 
-    /* Page Strip Bar */
     .pages-bar { display: flex; align-items: center; gap: 6px; padding: 7px 13px; background: #f1f5f9; border-bottom: 1px solid #dfe4ec; overflow-x: auto; flex-shrink: 0; }
     .pages-tabs { display: flex; align-items: center; gap: 5px; }
     .page-tab { padding: 5px 11px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #475569; font-size: 11px; font-weight: 700; white-space: nowrap; }
@@ -145,6 +145,10 @@
     .toast { position: fixed; z-index: 20; bottom: 20px; left: 50%; transform: translateX(-50%); padding: 10px 15px; border-radius: 999px; color: white; background: #172033; font-size: 12px; opacity: 0; pointer-events: none; transition: opacity .2s; }
     .toast.visible { opacity: 1; }
     .hidden { display: none !important; }
+    .lock-screen { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; color: #475569; }
+    .lock-card { max-width: 380px; background: #fff; padding: 28px 24px; border-radius: 16px; border: 1px solid #e2e8f0; box-shadow: 0 10px 28px #0f172a0d; }
+    .lock-card h2 { margin: 0 0 8px; font-size: 18px; color: #0f172a; }
+    .lock-card p { margin: 0 0 18px; font-size: 12px; line-height: 1.5; color: #64748b; }
     @media (max-width: 820px) {
       .topbar { height: auto; min-height: 58px; padding: 7px 10px; flex-wrap: wrap; }
       .brand { min-width: 0; flex: 1; }
@@ -165,7 +169,7 @@
     }
     @media print {
       body { height: auto; overflow: visible; background: var(--paper); }
-      .topbar, .sidebar, .toolbar, .note-meta, .pages-bar, .dashboard, .toast { display: none !important; }
+      .topbar, .sidebar, .toolbar, .note-meta, .pages-bar, .dashboard, .toast, .lock-screen { display: none !important; }
       .workspace, .main, .canvas-wrap { display: block; overflow: visible; padding: 0; }
       .paper-sheet { width: 100%; min-height: 100vh; padding: 25px 45px; border: 0; box-shadow: none; border-radius: 0; }
     }
@@ -176,16 +180,27 @@
   <header class="topbar">
     <div class="brand">
       <button class="btn sidebar-toggle" style="display:none" onclick="toggleSidebar()" aria-label="Open notes">☰</button>
-      <div class="brand-icon" aria-hidden="true">✎</div>
-      <div><h1>iPad Notes Studio</h1><p>Handwritten notes synced with Firebase Firestore</p></div>
+      <div class="brand-icon" aria-hidden="true">🔒</div>
+      <div><h1>iPad Notes Studio</h1><p>Private Encrypted Cloud Notebook</p></div>
     </div>
     <div class="top-actions">
-      <span id="syncStatus" class="sync-badge">Connecting...</span>
+      <span id="syncStatus" class="sync-badge">Locked</span>
       <button id="installButton" class="btn" onclick="installApp()" title="Install as a desktop app">Install App</button>
-      <button class="btn primary" onclick="openShareModal()">🔗 Share Link</button>
+      <button id="loginBtn" class="btn primary" onclick="signInOwner()">🔐 Owner Login</button>
+      <button id="logoutBtn" class="btn hidden" onclick="signOutOwner()">Sign Out</button>
     </div>
   </header>
-  <div class="workspace">
+
+  <div id="lockScreen" class="lock-screen">
+    <div class="lock-card">
+      <div style="font-size: 36px; margin-bottom: 10px;">🔒</div>
+      <h2>Private Notes Vault</h2>
+      <p>Yeh notes sirf aapke Google account ke liye locked hain. Notes dekhne aur edit karne ke liye sign in karein.</p>
+      <button class="btn primary" style="width: 100%; padding: 10px;" onclick="signInOwner()">🔐 Sign in with Google</button>
+    </div>
+  </div>
+
+  <div id="appWorkspace" class="workspace hidden">
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-head">
         <div class="sidebar-title"><span>My Notes</span><button class="btn small" onclick="showDashboard()">All notes</button></div>
@@ -266,6 +281,7 @@
       </section>
     </main>
   </div>
+
   <div id="pasteModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pasteHeading">
     <div class="modal">
       <h2 id="pasteHeading">Paste or Import HTML Note</h2>
@@ -277,18 +293,11 @@
       <div class="modal-actions"><button class="btn" onclick="closeModal('pasteModal')">Cancel</button><button id="pasteSubmitBtn" class="btn primary" onclick="importHtmlNote()">Import Note</button></div>
     </div>
   </div>
-  <div id="shareModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="shareHeading">
-    <div class="modal">
-      <h2 id="shareHeading">Share Note (View-Only Link)</h2>
-      <p class="hint">Anyone opening this link will view this note directly from Firebase Firestore in read-only mode.</p>
-      <label class="field">Direct Note URL<input id="shareUrl" readonly></label>
-      <div class="modal-actions"><button class="btn" onclick="closeModal('shareModal')">Close</button><button class="btn" onclick="copyShareLink()">Copy Link</button><button class="btn primary" onclick="shareWhatsApp()">WhatsApp Share</button></div>
-    </div>
-  </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
     import { getFirestore, collection, doc, getDocs, setDoc, deleteDoc, getDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -302,6 +311,8 @@
     };
 
     const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const provider = new GoogleAuthProvider();
     const db = getFirestore(app);
 
     const DEFAULT_SECTIONS = ['SQL', 'Java', 'DSA', 'Web Dev', 'General'];
@@ -309,9 +320,10 @@
     let notes = [];
     let sections = [...DEFAULT_SECTIONS];
     let notesLoading = true;
+    let currentUser = null;
     let activeNoteId = null;
     let activePageIndex = 0;
-    let pasteMode = 'new-note'; // 'new-note' or 'append-page'
+    let pasteMode = 'new-note';
     let isEditing = false;
     let editBackup = null;
     let installPrompt = null;
@@ -323,6 +335,14 @@
     const customNoteStyles = document.getElementById('customNoteStyles');
     let fullHtmlResizeObserver = null;
 
+    function sanitizeNoteHtml(html) {
+      if (!window.DOMPurify) return html || '';
+      return DOMPurify.sanitize(html || '', {
+        ADD_TAGS: ['s', 'u', 'span', 'div', 'br', 'b', 'i', 'strong', 'em', 'p'],
+        ADD_ATTR: ['style', 'class', 'contenteditable']
+      });
+    }
+
     function setSyncBadge(text, state) {
       const badge = document.getElementById('syncStatus');
       badge.textContent = text;
@@ -331,9 +351,24 @@
 
     function reportFirestoreError(action, err) {
       console.error(`Firestore ${action} error:`, err);
-      setSyncBadge('⚠️ Firestore Error', 'err');
-      showToast(`Could not ${action} in Firestore. Check your connection and permissions. ${err.message || ''}`.trim());
+      setSyncBadge('⚠️ Access Denied / Error', 'err');
+      showToast(`Firestore ${action} failed. Make sure you are signed in with the authorized owner Gmail.`);
     }
+
+    window.signInOwner = async function() {
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        console.error('Login error:', err);
+        showToast('Google Sign-In failed: ' + (err.message || ''));
+      }
+    };
+
+    window.signOutOwner = async function() {
+      if (isEditing && !confirm('Unsaved changes will be lost. Sign out anyway?')) return;
+      await signOut(auth);
+      showToast('Signed out & locked.');
+    };
 
     function ensureNotePages(note) {
       if (!note) return [];
@@ -384,10 +419,11 @@
     }
 
     async function syncNoteToCloud(note) {
+      if (!currentUser) { showToast('Sign in first.'); throw new Error('Not authenticated'); }
       setSyncBadge('Syncing...', '');
       try {
         await setDoc(doc(db, 'notes', note.id), noteData(note));
-        setSyncBadge('☁️ Cloud Synced', 'ok');
+        setSyncBadge('☁️ Private Synced', 'ok');
       } catch (err) {
         reportFirestoreError('save note', err);
         throw err;
@@ -395,6 +431,7 @@
     }
 
     async function syncSectionsToCloud(nextSections = sections) {
+      if (!currentUser) { showToast('Sign in first.'); throw new Error('Not authenticated'); }
       try {
         await setDoc(doc(db, 'settings', 'sections'), { list: nextSections });
       } catch (err) {
@@ -404,7 +441,7 @@
     }
 
     async function loadFromCloud() {
-      setSyncBadge('Loading Cloud...', '');
+      setSyncBadge('Loading Vault...', '');
       const [secSnap, querySnap] = await Promise.all([
         getDoc(doc(db, 'settings', 'sections')),
         getDocs(collection(db, 'notes'))
@@ -424,7 +461,7 @@
       });
       notes.sort((a, b) => (Date.parse(b.updatedAt || '') || 0) - (Date.parse(a.updatedAt || '') || 0));
       syncSectionsFromNotes();
-      setSyncBadge('☁️ Cloud Synced', 'ok');
+      setSyncBadge('☁️ Private Synced', 'ok');
     }
 
     function syncSectionsFromNotes() {
@@ -451,34 +488,6 @@
     }
 
     async function init() {
-      document.getElementById('notesList').innerHTML = '<p class="hint" style="padding:10px">Loading notes from Firestore...</p>';
-      canvas.textContent = 'Loading notes from Firestore...';
-      try {
-        await loadFromCloud();
-      } catch (err) {
-        console.error('Firestore load error:', err);
-        setSyncBadge('⚠️ Firestore Error', 'err');
-        showToast(`Could not load notes from Firestore. Check your connection and permissions. ${err.message || ''}`.trim());
-      } finally {
-        notesLoading = false;
-      }
-
-      const params = new URLSearchParams(location.search);
-      const sharedId = params.get('note');
-      const sharedPage = parseInt(params.get('page'), 10);
-      if (sharedId && notes.some(n => n.id === sharedId)) {
-        activeNoteId = sharedId;
-        activePageIndex = Number.isInteger(sharedPage) && sharedPage > 0 ? sharedPage - 1 : 0;
-      } else if (!activeNoteId || !notes.some(n => n.id === activeNoteId)) {
-        activeNoteId = notes[0]?.id || null;
-        activePageIndex = 0;
-      }
-
-      renderSidebar();
-      renderDashboard();
-      loadActiveNote();
-      exitEditModeUI();
-
       canvas.addEventListener('input', onCanvasInput);
       fullHtmlFrame.addEventListener('load', onFullHtmlFrameLoad);
       window.addEventListener('beforeinstallprompt', event => {
@@ -486,6 +495,56 @@
         installPrompt = event;
       });
       window.addEventListener('appinstalled', () => { installPrompt = null; showToast('iPad Notes Studio installed.'); });
+
+      onAuthStateChanged(auth, async user => {
+        currentUser = user;
+        const lockScreen = document.getElementById('lockScreen');
+        const workspace = document.getElementById('appWorkspace');
+        const loginBtn = document.getElementById('loginBtn');
+        const logoutBtn = document.getElementById('logoutBtn');
+
+        if (!user) {
+          notes = [];
+          activeNoteId = null;
+          exitEditModeUI();
+          lockScreen.classList.remove('hidden');
+          workspace.classList.add('hidden');
+          loginBtn.classList.remove('hidden');
+          logoutBtn.classList.add('hidden');
+          setSyncBadge('🔒 Locked', '');
+          return;
+        }
+
+        lockScreen.classList.add('hidden');
+        workspace.classList.remove('hidden');
+        loginBtn.classList.add('hidden');
+        logoutBtn.classList.remove('hidden');
+        logoutBtn.title = `Signed in as ${user.email}`;
+
+        notesLoading = true;
+        document.getElementById('notesList').innerHTML = '<p class="hint" style="padding:10px">Unlocking notes...</p>';
+        canvas.textContent = 'Unlocking notes...';
+        try {
+          await loadFromCloud();
+        } catch (err) {
+          console.error('Firestore load error:', err);
+          setSyncBadge('⚠️ Unauthorized Account', 'err');
+          showToast('Access denied: This Gmail account is not authorized in Firestore Rules.');
+          notes = [];
+        } finally {
+          notesLoading = false;
+        }
+
+        if (!activeNoteId || !notes.some(n => n.id === activeNoteId)) {
+          activeNoteId = notes[0]?.id || null;
+          activePageIndex = 0;
+        }
+
+        renderSidebar();
+        renderDashboard();
+        loadActiveNote();
+        exitEditModeUI();
+      });
     }
 
     function activeNote() { return notes.find(note => note.id === activeNoteId) || notes[0] || null; }
@@ -515,7 +574,6 @@
       const pages = ensureNotePages(note);
       if (index < 0 || index >= pages.length || index === activePageIndex) return;
 
-      // Save current page edits in memory before switching tabs
       if (isEditing) {
         const cur = currentPage(note);
         if (cur) {
@@ -541,7 +599,6 @@
       if (!note) return;
       const pages = ensureNotePages(note);
 
-      // Preserve current page edits if currently editing
       if (isEditing) {
         const cur = currentPage(note);
         if (cur) {
@@ -623,12 +680,12 @@
 
     function currentBodyHtml() {
       if (currentPage()?.isFullHtml) return fullHtmlFrame.contentDocument.body.innerHTML;
-      return canvas.innerHTML;
+      return sanitizeNoteHtml(canvas.innerHTML);
     }
 
     function setCurrentBodyHtml(html) {
       if (currentPage()?.isFullHtml) fullHtmlFrame.contentDocument.body.innerHTML = html;
-      else canvas.innerHTML = html;
+      else canvas.innerHTML = sanitizeNoteHtml(html);
     }
 
     function setFullHtmlEditable(editable) {
@@ -743,7 +800,7 @@
       renderSidebar();
       renderDashboard();
       exitEditModeUI();
-      showToast('Note & pages saved to Firebase!');
+      showToast('Note & pages saved privately!');
     };
 
     window.cancelEditMode = function() {
@@ -809,7 +866,7 @@
       renderSidebar();
       renderDashboard();
 
-      setSyncBadge('☁️ Cloud Synced', 'ok');
+      setSyncBadge('☁️ Private Synced', 'ok');
       showToast(`Section "${currentSec}" deleted.`);
     };
 
@@ -835,8 +892,8 @@
       }
       renderSidebar();
       renderDashboard();
-      setSyncBadge('☁️ Cloud Synced', 'ok');
-      showToast('Note deleted from Firebase.');
+      setSyncBadge('☁️ Private Synced', 'ok');
+      showToast('Note deleted.');
     };
 
     function onCanvasInput() {
@@ -862,7 +919,7 @@
       const query = document.getElementById('noteSearch').value.trim().toLowerCase();
       const filterSec = document.getElementById('sectionFilter').value;
       const list = document.getElementById('notesList');
-      if (notesLoading) { list.innerHTML = '<p class="hint" style="padding:10px">Loading notes from Firestore...</p>'; return; }
+      if (notesLoading) { list.innerHTML = '<p class="hint" style="padding:10px">Loading notes...</p>'; return; }
       if (!notes.length) { list.innerHTML = '<p class="hint" style="padding:10px">No notes yet. Create a blank note to get started.</p>'; return; }
       const visible = notes.filter(note => {
         const matchesSec = filterSec === 'ALL' || (note.tag || 'General') === filterSec;
@@ -887,7 +944,7 @@
 
     function renderDashboard() {
       const grid = document.getElementById('dashboardGrid');
-      document.getElementById('dashboardDescription').textContent = `${notes.length} note${notes.length === 1 ? '' : 's'} synced in Firebase Firestore.`;
+      document.getElementById('dashboardDescription').textContent = `${notes.length} private note${notes.length === 1 ? '' : 's'} synced in Firebase Firestore.`;
       grid.innerHTML = notes.length
         ? notes.map(note => {
             const pageCount = ensureNotePages(note).length;
@@ -931,7 +988,7 @@
         canvas.classList.remove('hidden');
         fullHtmlFrame.classList.add('hidden');
         fullHtmlFrame.srcdoc = '';
-        canvas.innerHTML = `<div class="note-block">${notesLoading ? 'Loading notes from Firestore...' : 'No notes yet. Create a blank note to get started.'}</div>`;
+        canvas.innerHTML = `<div class="note-block">${notesLoading ? 'Loading notes...' : 'No notes yet. Create a blank note to get started.'}</div>`;
         setCanvasEditable(false);
         setFullHtmlEditable(false);
         return;
@@ -954,7 +1011,7 @@
         fullHtmlFrame.srcdoc = page.fullHtml || buildStandaloneHtml(page);
         setFullHtmlEditable(isEditing);
       } else {
-        canvas.innerHTML = page.bodyHtml ?? '';
+        canvas.innerHTML = sanitizeNoteHtml(page.bodyHtml ?? '');
         fullHtmlFrame.srcdoc = '';
         setCanvasEditable(isEditing);
         resetHistory();
@@ -1025,9 +1082,10 @@
         && /<head\b/i.test(source)
         && /<body\b/i.test(source);
       const content = doc.querySelector('[data-note-content],#note-content,.handwriting-canvas,.handwriting-area,#noteEditor,#noteCanvas');
-      const bodyHtml = isFullHtml
+      const rawBody = isFullHtml
         ? doc.body.innerHTML
         : (content ? content.innerHTML : doc.body.innerHTML).replace(/\s*contenteditable="[^"]*"/gi, '');
+      const bodyHtml = isFullHtml ? rawBody : sanitizeNoteHtml(rawBody);
       const customCss = extractNoteCss(doc);
 
       const pageObj = {
@@ -1062,7 +1120,7 @@
         exitEditModeUI();
         closeModal('pasteModal');
         document.getElementById('pasteHtml').value = '';
-        showToast(`Page ${pages.length} added & saved to Firebase!`);
+        showToast(`Page ${pages.length} added & saved privately!`);
         return;
       }
 
@@ -1088,7 +1146,7 @@
       exitEditModeUI();
       closeModal('pasteModal');
       document.getElementById('pasteHtml').value = '';
-      showToast('HTML note imported & saved to Firebase.');
+      showToast('HTML note imported & saved privately.');
     };
 
     window.changePaperStyle = function(style) {
@@ -1269,26 +1327,6 @@
       toastTimer = setTimeout(() => toast.classList.remove('visible'), 2600);
     }
 
-    window.openShareModal = function() {
-      const note = activeNote();
-      if (!note) return;
-      const url = new URL(location.href);
-      url.searchParams.set('note', note.id);
-      if (activePageIndex > 0) url.searchParams.set('page', String(activePageIndex + 1));
-      else url.searchParams.delete('page');
-      document.getElementById('shareUrl').value = url.toString();
-      openModal('shareModal');
-    };
-    window.copyShareLink = function() {
-      const input = document.getElementById('shareUrl');
-      input.select();
-      navigator.clipboard?.writeText(input.value).then(() => showToast('Link copied.')).catch(() => { document.execCommand('copy'); showToast('Link copied.'); });
-    };
-    window.shareWhatsApp = function() {
-      const note = activeNote();
-      const url = document.getElementById('shareUrl').value;
-      window.open(`https://wa.me/?text=${encodeURIComponent(`📓 ${note.title}\n${url}`)}`, '_blank', 'noopener');
-    };
     window.installApp = async function() {
       if (!installPrompt) { showToast('In Chrome, use the install icon in the address bar or ⋮ → Install App.'); return; }
       installPrompt.prompt();
